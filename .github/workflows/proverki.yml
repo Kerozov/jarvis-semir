@@ -1,10 +1,6 @@
-# При всяка промяна в main: проверки на Linux и Windows. Минат ли всички, клонът gotovo се мести на нея
-# и при Семир излиза „Обнови“. Не минат ли, при него нищо не се променя.
+# Пуска се на ръка от Actions: същите тестове и на истински Windows. Версиите към Семир излизат с node test/vsichki.mjs --pusni.
 name: Проверки
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,15 +40,3 @@ jobs:
           $e = $null
           [System.Management.Automation.Language.Parser]::ParseInput((Get-Content -Raw -Encoding UTF8 agent\install.ps1), [ref]$null, [ref]$e) | Out-Null
           if ($e) { $e | ForEach-Object { Write-Host $_.Message }; exit 1 }
-  gotovo:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [linux, windows]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - name: Пускам версията към Семир
-        run: git push origin "HEAD:refs/heads/gotovo"
