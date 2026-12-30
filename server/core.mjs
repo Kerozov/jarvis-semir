@@ -10,6 +10,17 @@ const J = JSON.parse, MIN = 60e3;
 const LIVE = ['queue', 'run', 'wait', 'pause'];
 const cut = (s, n) => { s = String(s ?? '').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 export const OFFLINE = 90e3;
+// Кой точен модел върши всяко ниво работа. За Claude са кратките имена, които Claude Code винаги насочва към най-новия модел.
+export const MODELS = { claude: { light: 'haiku', normal: 'sonnet', strong: 'opus' }, codex: { light: '', normal: '', strong: '' } };
+export const CATALOG = [
+  { p: 'claude', id: 'fable', n: 'Fable', d: 'Най-умният. За стратегия и най-трудното, ако абонаментът го включва.' },
+  { p: 'claude', id: 'opus', n: 'Opus', d: 'Силен. За текст, планове и сложна работа.' },
+  { p: 'claude', id: 'sonnet', n: 'Sonnet', d: 'Бърз и умен. За ежедневната работа.' },
+  { p: 'claude', id: 'haiku', n: 'Haiku', d: 'Най-бързият. За проверки и подреждане.' },
+  { p: 'codex', id: '', n: 'Избраният в Codex', d: 'Моделът, който ChatGPT ползва по подразбиране.' },
+];
+const MODEL_RE = /^[\w.:\[\]-]{1,60}$/, MODEL_ERR = 'Името на модела може да има само латински букви, цифри, тире и точка.';
+const PROV = ['claude', 'codex'], TIERS = ['light', 'normal', 'strong'], MKEYS = ['brain', ...PROV.flatMap(p => TIERS.map(t => p + '.' + t))];
 export const DAYS = ['понеделник', 'вторник', 'сряда', 'четвъртък', 'петък', 'събота', 'неделя', 'всеки ден', 'делнични дни'];
 
 export function makeCore(db, { changed, notify, tz = 'Europe/Sofia' }) {
@@ -47,13 +58,15 @@ export function makeCore(db, { changed, notify, tz = 'Europe/Sofia' }) {
       }
     }
   }
-  function createTask({ title, brief, client = '', bot: bid, device = '', provider = '', tier = '', by = 'Семир', parent = null, chat = '', safe = 0, depth = 0, auto = '' }) {
+  function createTask({ title, brief, client = '', bot: bid, device = '', provider = '', tier = '', model = '', by = 'Семир', parent = null, chat = '', safe = 0, depth = 0, auto = '', step = 0 }) {
     const b = bot(bid) || bot('strat');
     if (safe) provider = 'claude';   // само при него всяко действие минава през пазача с името си
-    provider = ['claude', 'codex'].includes(provider) ? provider : b.provider;
-    tier = ['light', 'normal', 'strong'].includes(tier) ? tier : b.tier;
+    provider = PROV.includes(provider) ? provider : b.provider;
+    // Точният модел на бота важи при неговия ИИ и когато за задачата не е поискано друго ниво.
+    model = MODEL_RE.test(model) ? model : provider === b.provider && !TIERS.includes(tier) ? b.model || '' : '';
+    tier = TIERS.includes(tier) ? tier : b.tier;
     const { d, pinned = 0 } = pickDevice({ kind: device, provider, b });
-    const t = { id: id(6), title: cut(title, 120) || 'Нова задача', brief: cut(brief || title, 12000), client: cut(client, 60), bot: b.id, device: d?.id ?? null, pinned, provider, tier, status: 'queue', by, parent, chat, safe: safe ? 1 : 0, depth, auto, created: Date.now(), signal: Date.now(), last: d ? 'Чака ред' : 'Чака свързан компютър' };
+    const t = { id: id(6), title: cut(title, 120) || 'Нова задача', brief: cut(brief || title, 12000), client: cut(client, 60), bot: b.id, device: d?.id ?? null, pinned, provider, tier, model, status: 'queue', by, parent, chat, safe: safe ? 1 : 0, depth, auto, step, created: Date.now(), signal: Date.now(), last: d ? 'Чака ред' : 'Чака свързан компютър' };
     db.insert('tasks', t); log(t.id, `Създадена от ${by}`); changed(); return task(t.id);
   }
   const requeue = (t, resume, x = {}) => db.update('tasks', t.id, { status: 'queue', resume, ...x });
@@ -123,7 +136,43 @@ hypothesis = хипотеза, creative = криейтив, offer = оферта
 ОБЩА ПАМЕТ
 ${memoryFor(t.client, t.title + ' ' + t.brief).map(m => `- ${m.client ? m.client + ': ' : ''}${m.text}`).join('\n')}`;
   }
-  const MODELS = { claude: { light: 'haiku', normal: 'sonnet', strong: 'opus' }, codex: { light: '', normal: '', strong: '' } };
+  /* ---------- кой модел работи ---------- */
+  const modelMap = () => { const c = db.cfg('models') || {}; return Object.fromEntries(MKEYS.map(k => [k, k === 'brain' ? c.brain || 'sonnet' : c[k] ?? MODELS[k.split('.')[0]][k.split('.')[1]]])); };
+  const modelOf = t => t.model || modelMap()[t.provider + '.' + t.tier];
+  const catalog = () => [...CATALOG, ...db.cfg('model_list', []).map(c => ({ ...c, own: 1 }))];
+  const cleanModel = (p, m) => { m = String(m ?? '').trim(); return m === '' ? (p === 'codex' ? '' : null) : MODEL_RE.test(m) ? m : null; };
+  function setModel(key, model) {
+    if (!MKEYS.includes(key)) return 'Няма такова ниво.';
+    const m = cleanModel(key === 'brain' ? 'claude' : key.split('.')[0], model); if (m === null) return MODEL_ERR;
+    db.set('models', { ...(db.cfg('models') || {}), [key]: m }); changed(); return '';
+  }
+  function addModel(p, mid, name) {
+    mid = String(mid ?? '').trim(); if (!PROV.includes(p) || !MODEL_RE.test(mid)) return MODEL_ERR;
+    if (!catalog().some(c => c.p === p && c.id === mid)) db.set('model_list', [...db.cfg('model_list', []), { p, id: mid, n: cut(name, 40) || mid }].slice(-40));
+    changed(); return '';
+  }
+  function dropModel(p, mid) {
+    const used = [...Object.entries(modelMap()).filter(([k, v]) => v === mid && (k === 'brain' ? 'claude' : k.split('.')[0]) === p).map(() => 'някое ниво'), ...db.all('SELECT n FROM bots WHERE provider=? AND model=?', p, String(mid)).map(b => b.n)];
+    if (used.length) return `Този модел още се ползва от ${used[0]}. Първо избери друг там.`;
+    db.set('model_list', db.cfg('model_list', []).filter(c => !(c.p === p && c.id === mid))); changed(); return '';
+  }
+  function botModel(bid, { provider, tier, model }) {
+    const b = bot(bid); if (!b) return 'Няма такъв бот.';
+    const p = PROV.includes(provider) ? provider : b.provider, m = model === undefined ? (p === b.provider ? b.model : '') : cleanModel('codex', model); if (m === null) return MODEL_ERR;
+    db.update('bots', b.id, { provider: p, tier: TIERS.includes(tier) ? tier : b.tier, model: m }); changed(); return '';
+  }
+  // Моделът на една задача се сменя, докато тя не върви. Към другия ИИ може само преди да е започнала.
+  function taskModel(tid, { provider, tier, model }) {
+    const t = task(tid); if (!t) return 'Няма такава задача.';
+    if (!['queue', 'pause', 'error'].includes(t.status)) return t.status === 'run' ? 'Задачата върви. Спри я, смени модела и я пусни пак.' : 'Моделът се сменя само на задача, която още чака.';
+    const p = PROV.includes(provider) ? provider : t.provider, m = cleanModel('codex', model); if (m === null) return MODEL_ERR;
+    if (p !== t.provider) {
+      if (t.session) return 'Вече е започнала с другия ИИ. Може да смениш само модела му.';
+      if (t.safe) return 'Задача с текст от външни хора върви само с Claude.';
+      const d = devices().find(d => d.id === t.device); if (d && !has(d, p)) return `На ${d.name} няма ${p === 'codex' ? 'Codex' : 'Claude Code'}.`;
+    }
+    db.update('tasks', t.id, { provider: p, tier: TIERS.includes(tier) ? tier : t.tier, model: m }); log(t.id, `Модел: ${p === 'codex' ? 'ChatGPT' : 'Claude'} ${modelOf(task(t.id)) || 'по подразбиране'}`); changed(); return '';
+  }
   function dispatch(d, running) {
     const jobs = [];
     // Каквото върви на компютъра, а не трябва, се спира. Каквото трябва да върви, а го няма, се връща на опашката.
@@ -145,7 +194,7 @@ ${memoryFor(t.client, t.title + ' ' + t.brief).map(m => `- ${m.client ? m.client
       for (const a of decided) db.update('approvals', a.id, { told: 1 });
       const news = decided.map(decisionText).join('\n\n');
       jobs.push({
-        type: 'task', task: t.id, run, title: t.title, provider: t.provider, model: (db.cfg('models') || {})[t.provider + '.' + t.tier] ?? MODELS[t.provider][t.tier], browser: !!d.browser && !t.safe, safe: !!t.safe, roots: J(d.roots),
+        type: 'task', task: t.id, run, title: t.title, provider: t.provider, model: modelOf(t), browser: !!d.browser && !t.safe, safe: !!t.safe, roots: J(d.roots),
         session: t.session, system: systemPrompt(t, d),
         prompt: t.session ? [news, t.resume].filter(Boolean).join('\n\n') || 'Продължи.' : `ЗАДАЧА: ${t.title}${t.client ? `\nКлиент: ${t.client}` : ''}\n\n${t.brief}${news ? '\n\n' + news : ''}`,
       });
@@ -325,7 +374,7 @@ ${memoryFor(t.client, t.title + ' ' + t.brief).map(m => `- ${m.client ? m.client
 - approve или changes: само ако Семир ясно казва да или иска промяна в текущото решение. approval = id, text = промяната или номерът на варианта (от 0).
 - chats: когато пита какво му пишат, какво иска някой или какво е обсъдено. text = въпросът му, chat = id на чата или "" за всички. Ти не виждаш съдържанието, отговорът идва отделно. Тогава reply е "".
 - Отговор до човек от чат: task с chat = id и bot copy. Само се подготвя, праща го Семир.
-- auto: автоматизация „когато стане X, направи Y“. title = име, when = chat_wait (чат без отговор minutes минути), chat_msg (ново съобщение, words = думи със запетая, по желание), task_done (щом бот kind приключи задача, words по желание), every (на всеки minutes минути, най-малко 15) или hook (сигнал от друга програма). text = какво да се направи, bot = кой, или bot = "notify", ако само трябва да му кажеш. client по желание. За точен час ползвай schedule.
+- auto: автоматизация „когато стане X, направи Y“. title = име, when = chat_wait (чат без отговор minutes минути), chat_msg (ново съобщение, words = думи със запетая, по желание), task_done (щом бот kind приключи задача, words по желание), every (на всеки minutes минути, най-малко 15) или hook (сигнал от друга програма). text = какво да се направи, bot = кой, или bot = "notify", ако само трябва да му кажеш. client по желание. За точен час ползвай schedule. Ако Семир иска няколко неща едно след друго, първото е в text и bot, а следващите са в options, всяко като "бот: какво да направи" или "notify: какво да му кажеш". Всяка стъпка получава резултата от предишната.
 - auto_on, auto_off: text = името на автоматизацията.
 - options: когато не си сигурен за компютър, клиент или посока. options са 2 до 4 готови отговора, които Семир може да натисне. Тогава не създавай задача.
 
@@ -396,7 +445,7 @@ ${db.all('SELECT * FROM messages ORDER BY id DESC LIMIT 24').reverse().map(m => 
       if (best.id !== d.id && Date.now() - j.at < 6000) continue;   // първият избор има 6 секунди преднина
       const p = ['claude', 'codex'].find(p => has(d, p) && !j.tried.includes(d.id + p)); if (!p) continue;
       j.device = d.id; j.provider = p; j.sent = Date.now(); j.tried.push(d.id + p);
-      return { type: 'chat', job: j.id, provider: p, model: p === 'claude' ? (db.cfg('models') || {}).brain || 'sonnet' : '', ...(j.read ? flows.readPrompt(j.read.q, j.read.chat) : brainPrompt()) };
+      return { type: 'chat', job: j.id, provider: p, model: p === 'claude' ? modelMap().brain : '', ...(j.read ? flows.readPrompt(j.read.q, j.read.chat) : brainPrompt()) };
     }
     return null;
   }
@@ -435,8 +484,12 @@ ${db.all('SELECT * FROM messages ORDER BY id DESC LIMIT 24').reverse().map(m => 
         if (HARD.includes(p.kind)) return { note: 'За това натисни бутона на картата.', hard: 1 };
         const e = decide(p.id, a.type === 'approve' ? 'approved' : 'changes', a.text); return e ? { note: e } : null;
       }
-      case 'auto': { const e = flows.saveAuto({ name: a.title, trig: { type: a.when, min: a.minutes, words: a.words, bot: a.kind, client: a.client }, act: a.bot === 'notify' ? { type: 'notify', text: a.text } : { type: 'task', bot: a.bot, brief: a.text } }); return e ? { note: e } : null; }
-      case 'auto_on': case 'auto_off': { const l = db.all('SELECT * FROM autos WHERE gone=0').filter(x => a.text.length > 2 && x.name.toLowerCase().includes(a.text.toLowerCase())); if (l.length !== 1) return { note: 'Не съм сигурен коя автоматизация. Виж ги в Още, Автоматизации.' }; flows.toggle(l[0].id, a.type === 'auto_on'); return null; }
+      case 'auto': {
+        // Следващите стъпки идват като „бот: какво да направи“ или „notify: какво да каже“.
+        const next = a.options.map(o => { const m = /^\s*([\w-]+)\s*:\s*([\s\S]+)$/.exec(String(o)); return !m ? null : m[1] === 'notify' ? { type: 'notify', text: m[2] } : { type: 'task', bot: m[1], brief: m[2] }; }).filter(Boolean);
+        const e = flows.saveAuto({ name: a.title, trig: { type: a.when, min: a.minutes, words: a.words, bot: a.kind, client: a.client }, act: a.bot === 'notify' ? { type: 'notify', text: a.text } : { type: 'task', bot: a.bot, brief: a.text }, next }); return e ? { note: e } : null;
+      }
+      case 'auto_on': case 'auto_off': { const l = db.all('SELECT * FROM autos WHERE gone=0').filter(x => a.text.length > 2 && x.name.toLowerCase().includes(a.text.toLowerCase())); if (l.length !== 1) return { note: 'Не съм сигурен коя автоматизация. Виж ги в Автоматизации.' }; flows.toggle(l[0].id, a.type === 'auto_on'); return null; }
       case 'options': return { opts: a.options.slice(0, 4).map(o => cut(o, 80)) };
     }
   }
@@ -480,8 +533,8 @@ ${db.all('SELECT * FROM messages ORDER BY id DESC LIMIT 24').reverse().map(m => 
     return {
       now: Date.now(), today: local().day, hold: !!db.cfg('hold'), busy: brainJobs.size > 0,
       devices: devices().map(d => { const i = J(d.info); return { id: d.id, n: d.name, kind: d.kind, on: online(d), seen: d.seen, claude: i.claude || '', codex: i.codex || '', os: i.os || '', slots: d.slots, browser: !!d.browser, roots: J(d.roots) }; }),
-      bots: db.all('SELECT id,n,d,provider,tier,kind,grp,mgr,instr FROM bots ORDER BY pos'), mgrs: db.all('SELECT id,n,instr,file FROM managers WHERE gone=0'),
-      tasks: ts.map(t => ({ id: t.id, t: t.title, c: t.client, a: t.bot, m: t.device, l: t.provider, tier: t.tier, s: t.status, p: pct(t), steps: J(t.steps), lg: t.last, sum: t.summary, by: t.by, sig: t.signal, moved: !!t.session, fin: t.finished, made: t.created, auto: t.auto })),
+      bots: db.all('SELECT id,n,d,provider,tier,model,kind,grp,mgr,instr FROM bots ORDER BY pos'), models: { map: modelMap(), list: catalog() }, mgrs: db.all('SELECT id,n,instr,file FROM managers WHERE gone=0'),
+      tasks: ts.map(t => ({ id: t.id, t: t.title, c: t.client, a: t.bot, m: t.device, l: t.provider, tier: t.tier, mdl: t.model, step: t.step, s: t.status, p: pct(t), steps: J(t.steps), lg: t.last, sum: t.summary, by: t.by, sig: t.signal, moved: !!t.session, fin: t.finished, made: t.created, auto: t.auto })),
       wait: db.all("SELECT a.*,t.bot,t.client,t.chat FROM approvals a JOIN tasks t ON t.id=a.task WHERE a.status='open' ORDER BY a.later,a.created").map(a => ({ id: a.id, task: a.task, a: a.bot, c: a.client, kind: a.kind, hard: HARD.includes(a.kind), h: a.title, body: a.body, opts: J(a.options), files: J(a.files), tool: a.tool, later: a.later, to: a.kind === 'reply' && a.chat ? (c => c && { n: c.name, src: c.src, ph: c.phone, grp: !!c.grp })(flows.chatOf(a.chat)) : null })),
       msgs: db.all('SELECT * FROM messages ORDER BY id DESC LIMIT 60').reverse().map(m => ({ id: m.id, w: m.who, t: m.text, k: m.kind, at: m.at, ...J(m.data) })),
       rules: db.all('SELECT id,type,text,on_ FROM rules'), mem: db.all('SELECT id,text,client,source FROM memory WHERE archived=0 ORDER BY at DESC'),
@@ -491,5 +544,5 @@ ${db.all('SELECT * FROM messages ORDER BY id DESC LIMIT 24').reverse().map(m => 
     };
   }
   const flows = makeFlows(db, { changed, notify, say, createTask, local, bot });
-  return { flows, task, bot, devices, online, say, createTask, pause, resume, move, setHold, dispatch, event, byRun, tool, guard, decide, addAuto, remember, hear, brainFor, brainDone, addSchedule, tick, state, local, statusText };
+  return { flows, task, bot, devices, online, say, createTask, pause, resume, move, setHold, dispatch, event, byRun, tool, guard, decide, addAuto, remember, hear, brainFor, brainDone, addSchedule, tick, state, local, statusText, setModel, addModel, dropModel, botModel, taskModel, modelOf };
 }

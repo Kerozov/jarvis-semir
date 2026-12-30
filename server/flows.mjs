@@ -12,6 +12,7 @@ export const dayFits = (d, today) => d === 7 || d === today || (d === 8 && today
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const SRC = { wa: 'WhatsApp', vib: 'Viber', win: 'Известия от Windows' };
 export const TRIG = { chat_wait: 'Чат чака отговор', chat_msg: 'Ново съобщение', task_done: 'Готова задача', every: 'През време', hook: 'Сигнал отвън' };
+const STEPS = 6;    // най-много толкова стъпки в една последователност
 const DAILY = 60;   // повече от толкова пускания на ден значи, че нещо се върти в кръг
 // „Ок“, „мерси“ и сърчице не чакат отговор.
 const CLOSES = /^(ок(ей)?|ok(ay)?|да|добре|супер|чудесно|разбрах|ясно|мерси( много)?|благодаря( ти| ви)?( много)?|thanks?|хубав ден|лека( вечер)?|[\p{Extended_Pictographic}\u200d\ufe0f\s]+)[\s!.)]*$/iu;
@@ -22,6 +23,9 @@ export const READY = [
   { name: 'Готов текст става страница', about: 'Щом Копирайтърът приключи с лендинг, Лендинг бот поема.', trig: { type: 'task_done', bot: 'copy', words: ['лендинг', 'страница'] }, act: { type: 'task', bot: 'land', brief: 'Направи страницата по готовия текст. Работи само по копие и покажи резултата за одобрение.' } },
   { name: 'Пази рекламите', about: 'На всеки 3 часа. Обажда се само при проблем.', trig: { type: 'every', min: 180, from: '09:00', to: '19:00' }, act: { type: 'task', bot: 'meta', brief: 'Само четене. Провери рекламните акаунти за спрени или отказани реклами, проблем с плащането и рязък скок в цената. Ако всичко е наред, приключи с едно изречение.' } },
   { name: 'Сигнал от ConvertBuilder', about: 'Нова поръчка или запитване идва по таен адрес.', trig: { type: 'hook' }, act: { type: 'notify', text: 'Нов сигнал от ConvertBuilder.' } },
+  { name: 'От запитване до готова страница', about: 'Три стъпки една след друга: текст, страница и накрая ти казвам.', trig: { type: 'chat_msg', words: ['нов лендинг', 'нова страница'] },
+    act: { type: 'task', bot: 'copy', brief: 'Клиентът иска нова страница. Напиши текста за нея по одобрения стандарт на клиента и го покажи с ask (kind: copy). Ако не иска страница, приключи с едно изречение.' },
+    next: [{ type: 'task', bot: 'land', brief: 'Направи страницата по готовия текст от предишната стъпка. Работи само по копие и покажи резултата с ask (kind: design).' }, { type: 'notify', text: 'Страницата е готова за преглед.' }] },
 ];
 
 export function makeFlows(db, core) {
@@ -110,13 +114,15 @@ export function makeFlows(db, core) {
     if (t.type === 'task_done') { if (!bot(t.bot)) return { e: 'Избери след кой бот.' }; trig.bot = t.bot; }
     if (t.type === 'hook') trig.key = /^[\w-]{24,}$/.test(t.key || '') ? t.key : randomBytes(24).toString('base64url');
     if (client) trig.client = client;
-    const act = a.type === 'notify' ? { type: 'notify', text: cut(a.text, 300) || name } : { type: 'task', bot: bot(a.bot)?.id, brief: cut(a.brief, 6000) };
-    if (act.type === 'task' && (!act.bot || !act.brief)) return { e: 'Кажи кой бот да го направи и какво точно.' };
-    if (act.type === 'task' && trig.type === 'task_done' && act.bot === trig.bot && !trig.words.length) return { e: 'Така ботът ще пуска сам себе си без край. Избери друг бот или добави думи.' };
-    return { name, trig, act };
+    // Първата стъпка стои както преди, а следващите са в next: старата версия пуска само първата и не се чупи.
+    const all = [a, ...(Array.isArray(o.next) ? o.next : [])].slice(0, STEPS).map(a => a?.type === 'notify' ? { type: 'notify', text: cut(a.text, 300) || name } : { type: 'task', bot: bot(a?.bot)?.id, brief: cut(a?.brief, 6000) });
+    const n = all.findIndex(x => x.type === 'task' && (!x.bot || !x.brief));
+    if (n >= 0) return { e: all.length > 1 ? `Стъпка ${n + 1}: кажи кой бот да го направи и какво точно.` : 'Кажи кой бот да го направи и какво точно.' };
+    if (trig.type === 'task_done' && !trig.words.length && all.some(x => x.type === 'task' && x.bot === trig.bot)) return { e: 'Така ботът ще пуска сам себе си без край. Избери друг бот или добави думи.' };
+    return { name, trig, act: all.length > 1 ? { ...all[0], next: all.slice(1) } : all[0] };
   }
   function saveAuto(o) {
-    const old = o.id && db.get('SELECT * FROM autos WHERE id=? AND gone=0', o.id), c = clean({ ...o, trig: { ...o.trig, key: old ? J(old.trig).key : '' } }); if (c.e) return c.e;
+    const old = o.id && db.get('SELECT * FROM autos WHERE id=? AND gone=0', o.id), c = clean({ ...o, trig: { ...o.trig, key: old ? J(old.trig).key : '' }, next: o.next ?? o.act?.next }); if (c.e) return c.e;
     const row = { name: c.name, trig: JSON.stringify(c.trig), act: JSON.stringify(c.act) };
     if (old) db.update('autos', old.id, row); else db.insert('autos', { id: id(6), ...row, on_: o.on === false ? 0 : 1, on_at: Date.now(), created: Date.now() });
     changed(); return '';
@@ -129,12 +135,33 @@ export function makeFlows(db, core) {
     const day = local().date;
     if (db.get('SELECT 1 FROM auto_runs WHERE auto=? AND key=?', a.id, key)) return false;
     const n = db.get('SELECT count(*) c FROM auto_runs WHERE auto=? AND at>?', a.id, Date.now() - DAY).c;
-    if (n >= DAILY) { if (db.cfg('auto_full_' + a.id) !== day) { db.set('auto_full_' + a.id, day); const s = `„${a.name}“ тръгна ${DAILY} пъти за един ден, затова я спрях. Виж я в Още, Автоматизации.`; db.update('autos', a.id, { on_: 0 }); say(s); notify(s); changed(); } return false; }
-    const act = J(a.act); let t = null;
+    if (n >= DAILY) { if (db.cfg('auto_full_' + a.id) !== day) { db.set('auto_full_' + a.id, day); const s = `„${a.name}“ тръгна ${DAILY} пъти за един ден, затова я спрях. Виж я в Автоматизации.`; db.update('autos', a.id, { on_: 0 }); say(s); notify(s); changed(); } return false; }
+    const all = stepsOf(a), act = all[0]; let t = null;
     if (act.type === 'notify') { const s = [act.text, x.chat && `${x.chat.name}, чака от ${ago(x.chat.since || x.chat.last_in)}.`].filter(Boolean).join('\n'); say(s + (x.body ? '\n' + cut(x.body, 600) : ''), '', { safe: 1, chat: x.chat?.id }); notify(s); }
     else if (x.chat) t = chatTask(x.chat.id, act.brief, act.bot, `${a.name}: ${x.chat.name}`, { by: a.name, auto: a.id });
     else t = createTask({ title: x.from ? `${a.name}: ${x.from.title}` : a.name, brief: act.brief + (x.body ? `\n\nКАКВО ДОЙДЕ\n${fence(cut(x.body, 6000))}` : '') + (x.from ? `\n\nРЕЗУЛТАТ ОТ ПРЕДИШНАТА ЗАДАЧА „${x.from.title}“ (${bot(x.from.bot)?.n})\n${x.from.safe ? fence(x.from.summary) : x.from.summary}` : ''), client: x.from?.client || J(a.trig).client || '', bot: act.bot, by: a.name, auto: a.id, chat: x.from?.chat || '', safe: x.body || x.from?.safe ? 1 : 0, depth: (x.from?.depth || 0) + 1 });
+    // Ако първата стъпка само казва нещо, следващите тръгват веднага след нея.
+    if (!t && all.length > 1) t = go(a, 1, { title: x.chat ? `${a.name}: ${x.chat.name}` : x.from ? `${a.name}: ${x.from.title}` : a.name, client: x.chat?.client || x.from?.client || J(a.trig).client || '', chat: x.chat?.id || x.from?.chat || '', safe: x.chat || x.body || x.from?.safe ? 1 : 0, depth: (x.from?.depth || 0) + 1, note: x.body ? `КАКВО ДОЙДЕ\n${fence(cut(x.body, 6000))}` : x.from ? `РЕЗУЛТАТ ОТ „${x.from.title}“ (${bot(x.from.bot)?.n})\n${x.from.safe ? fence(x.from.summary) : x.from.summary}` : '' });
     db.insert('auto_runs', { auto: a.id, key, at: Date.now(), task: t?.id || '' }); db.update('autos', a.id, { last: Date.now(), runs: a.runs + 1 }); changed(); return true;
+  }
+  /* ---------- последователности: всяка стъпка получава резултата от предишната ---------- */
+  const stepsOf = a => { const { next, ...first } = J(a.act); return [first, ...(Array.isArray(next) ? next : [])].slice(0, STEPS); };
+  const base = s => String(s).replace(/ · стъпка \d+$/, '');
+  // Пуска стъпките от номер i нататък: съобщенията минават веднага, а при първата задача спира и чака тя да приключи.
+  function go(a, i, c) {
+    const all = stepsOf(a);
+    for (; i < all.length; i++) {
+      const s = all[i];
+      if (s.type === 'notify') { const text = `${s.text}\n${base(c.title)}`; say(text, c.prev ? 'task' : '', { safe: 1, ...(c.prev ? { task: c.prev } : {}) }); notify(text); continue; }
+      const brief = s.brief + (c.note ? '\n\n' + c.note : ''), title = cut(`${base(c.title)} · стъпка ${i + 1}`, 120), x = { by: a.name, auto: a.id, step: i, depth: c.depth || 0 };
+      return (c.chat && chatTask(c.chat, brief, s.bot, title, x)) || createTask({ title, brief, client: c.client || '', bot: s.bot, chat: c.chat || '', safe: c.safe ? 1 : 0, ...x });
+    }
+    return null;
+  }
+  // Задача от последователност е приключила: тръгва следващата стъпка. Изключена автоматизация спира дотук.
+  function seqNext(t) {
+    const a = t.auto && db.get('SELECT * FROM autos WHERE id=? AND gone=0 AND on_=1', t.auto); if (!a || stepsOf(a).length <= t.step + 1) return;
+    go(a, t.step + 1, { title: t.title, client: t.client, chat: t.chat, safe: t.safe, depth: t.depth, prev: t.id, note: `РЕЗУЛТАТ ОТ ПРЕДИШНАТА СТЪПКА „${base(t.title)}“ (${bot(t.bot)?.n})\n${t.safe ? fence(t.summary) : t.summary}` });
   }
   const active = type => db.all('SELECT * FROM autos WHERE on_=1 AND gone=0').map(a => ({ a, t: J(a.trig) })).filter(x => x.t.type === type);
   const has = (words, text) => !words?.length || words.some(w => text.toLowerCase().includes(w));
@@ -168,6 +195,7 @@ export function makeFlows(db, core) {
   }
   const QUIET = Number(process.env.QUIET_MS || 90e3);
   function taskDone(t) {
+    seqNext(t);
     if (t.depth >= 3) return;   // най-много три автоматизации една след друга
     for (const { a, t: w } of active('task_done')) if (w.bot === t.bot && (!w.client || same(w.client, t.client)) && has(w.words, t.title + ' ' + t.summary)) fire(a, t.id, { from: t });
   }
@@ -194,8 +222,8 @@ export function makeFlows(db, core) {
     return {
       feeds: Object.entries(f).map(([src, x]) => ({ src, dev: x.dev, err: x.err || '', seen: x.seen || 0 })), digest: db.cfg('digest', true) !== false, srcs: SRC, trigs: TRIG, next: nextUp(),
       chats: db.all('SELECT * FROM chats ORDER BY watch DESC, recent DESC LIMIT 300').filter(c => f[c.src]).map(c => ({ id: c.id, n: c.name, src: c.src, c: c.client, on: !!c.watch, grp: !!c.grp, ph: c.phone, w: waiting(c) ? c.since : 0, at: Math.max(c.last_in, c.last_out), x: c.watch ? cut(db.get('SELECT text FROM chat_msgs WHERE chat=? AND out=0 ORDER BY at DESC', c.id)?.text, 160) : '' })),
-      autos: db.all('SELECT * FROM autos WHERE gone=0 ORDER BY created').map(a => ({ id: a.id, n: a.name, on: !!a.on_, trig: J(a.trig), act: J(a.act), last: a.last || 0, runs: a.runs })),
-      ready: READY.map((r, i) => ({ i, n: r.name, d: r.about })).filter(r => !db.get('SELECT 1 FROM autos WHERE gone=0 AND name=?', r.n)),
+      autos: db.all('SELECT * FROM autos WHERE gone=0 ORDER BY created').map(a => ({ id: a.id, n: a.name, on: !!a.on_, trig: J(a.trig), act: J(a.act), steps: stepsOf(a), last: a.last || 0, runs: a.runs, hist: db.all('SELECT id,title,status,step,created FROM tasks WHERE auto=? ORDER BY created DESC LIMIT 6', a.id).map(t => ({ id: t.id, t: t.title, s: t.status, step: t.step, at: t.created })) })),
+      ready: READY.map((r, i) => ({ i, n: r.name, d: r.about, trig: r.trig, steps: [r.act, ...(r.next || [])] })).filter(r => !db.get('SELECT 1 FROM autos WHERE gone=0 AND name=?', r.n)),
     };
   }
   return { digest, ingest, wants, setFeed, setChat, answered, history, chatTask, waitList, waitText, readPrompt, saveAuto, toggle, drop, tick, taskDone, hook, test, state, chatOf, ago, ready: i => READY[i] };

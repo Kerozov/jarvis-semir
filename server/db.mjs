@@ -40,8 +40,9 @@ export function openDb(dir) {
   CREATE TABLE IF NOT EXISTS autos(id TEXT PRIMARY KEY, name TEXT NOT NULL, trig TEXT NOT NULL, act TEXT NOT NULL, on_ INTEGER DEFAULT 1, on_at INTEGER DEFAULT 0, last INTEGER DEFAULT 0, runs INTEGER DEFAULT 0, created INTEGER, gone INTEGER DEFAULT 0);
   CREATE TABLE IF NOT EXISTS auto_runs(auto TEXT, key TEXT, at INTEGER, task TEXT DEFAULT '', PRIMARY KEY(auto, key));`);
   // Колони, добавени след версия 1: старата база се допълва, без да се губи нищо.
-  const cols = new Set(raw.prepare('PRAGMA table_info(tasks)').all().map(c => c.name));
-  for (const [c, t] of [['chat', "TEXT DEFAULT ''"], ['safe', 'INTEGER DEFAULT 0'], ['depth', 'INTEGER DEFAULT 0'], ['auto', "TEXT DEFAULT ''"]]) if (!cols.has(c)) raw.exec(`ALTER TABLE tasks ADD COLUMN ${c} ${t}`);
+  const add = (table, list) => { const cols = new Set(raw.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name)); for (const [c, t] of list) if (!cols.has(c)) raw.exec(`ALTER TABLE ${table} ADD COLUMN ${c} ${t}`); };
+  add('tasks', [['chat', "TEXT DEFAULT ''"], ['safe', 'INTEGER DEFAULT 0'], ['depth', 'INTEGER DEFAULT 0'], ['auto', "TEXT DEFAULT ''"], ['model', "TEXT DEFAULT ''"], ['step', 'INTEGER DEFAULT 0']]);
+  add('bots', [['model', "TEXT DEFAULT ''"]]);   // точен модел за бота; празно = според нивото му
 
   const cache = new Map();
   const st = q => { let s = cache.get(q); if (!s) cache.set(q, s = raw.prepare(q)); return s; };

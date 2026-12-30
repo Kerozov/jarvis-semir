@@ -119,8 +119,12 @@ const API = {
   week_archive: b => { db.run('UPDATE schedules SET gone=1,on_=0 WHERE id=?', str(b.id)); changed(); },
   bot_save: b => {
     if (!core.bot(b.id)) return 'Няма такъв бот.'; if (!str(b.instr)) return 'Инструкциите не може да са празни.';
-    db.update('bots', b.id, { instr: str(b.instr, 20000), tier: ['light', 'normal', 'strong'].includes(b.tier) ? b.tier : 'normal', provider: b.provider === 'codex' ? 'codex' : 'claude', kind: ['pro', 'win', 'air'].includes(b.kind) ? b.kind : 'pro' }); changed();
+    const old = core.bot(b.id), provider = ['claude', 'codex'].includes(b.provider) ? b.provider : old.provider;
+    // Смени ли се ИИ-то, точният модел на стария вече не важи.
+    db.update('bots', b.id, { instr: str(b.instr, 20000), tier: ['light', 'normal', 'strong'].includes(b.tier) ? b.tier : old.tier, provider, model: provider === old.provider ? old.model : '', kind: ['pro', 'win', 'air'].includes(b.kind) ? b.kind : old.kind }); changed();
   },
+  models_set: b => core.setModel(str(b.key, 20), b.model), model_add: b => core.addModel(str(b.p, 10), b.id, str(b.n, 40)), model_drop: b => core.dropModel(str(b.p, 10), str(b.id, 60)),
+  bot_model: b => core.botModel(str(b.id), b), task_model: b => core.taskModel(str(b.id), b),
   bot_add: b => { if (!str(b.n) || !str(b.instr)) return 'Дай му име и инструкции.'; db.insert('bots', { id: 'b' + id(4), n: str(b.n, 40), d: str(b.d || b.instr, 90), provider: 'claude', tier: 'normal', kind: 'pro', grp: 'Други', instr: str(b.instr, 20000), pos: Date.now() / 1000 | 0 }); changed(); },
   mgr_add: b => {
     const n = str(b.n, 24), kids = (Array.isArray(b.kids) ? b.kids : []).filter(k => core.bot(k));
