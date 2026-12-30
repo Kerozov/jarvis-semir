@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#1d1033">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="app.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div id="app" class="chat" hidden>
+  <header id="top"><div class="j" id="face"></div><div><h1 id="hi"></h1><p id="sub"></p></div><button id="hold" data-a="hold"></button></header>
+  <main id="main">
+    <div class="scroll" id="view" hidden></div>
+    <div class="scroll" id="log" tabindex="-1"><div id="chat" role="log" aria-label="Разговор с Jarvis"></div></div>
+    <div id="compose">
+      <div id="chips"></div>
+      <div id="mode" hidden></div>
+      <form id="form"><button type="button" class="round" id="mic" data-a="mic" aria-label="Говори" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4"/></svg></button><textarea id="say" rows="1" aria-label="Съобщение до Jarvis" placeholder="Кажи на Jarvis"></textarea><button class="round" aria-label="Прати"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
+    </div>
+  </main>
+  <aside id="work" aria-label="Какво върви"></aside>
+  <nav id="nav" aria-label="Екрани"></nav>
+</div>
+<div id="gate" class="gate" hidden></div>
+<div id="net" class="net" hidden>Няма връзка със сървъра. Опитвам пак.</div>
+<dialog id="sheet"></dialog>
+<div id="toast" class="toast" role="alert" hidden></div>
+</body>
+</html>

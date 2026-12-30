@@ -1,0 +1,58 @@
+# При всяка промяна в main: проверки на Linux и Windows. Минат ли всички, клонът gotovo се мести на нея
+# и при Семир излиза „Обнови“. Не минат ли, при него нищо не се променя.
+name: Проверки
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: proverki-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Програмите, с които се тества (моделът е имитация, не се харчат токени)
+        run: |
+          npm install -g --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
+          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright-core
+      - run: bash -n install-server.sh && bash -n agent/install.sh
+      - run: node test/guard.mjs
+      - run: node test/chats.mjs
+      - run: node test/update.mjs
+      - run: node test/e2e.mjs
+      - run: mkdir -p "$RUNNER_TEMP/ekrani" && PW="$RUNNER_TEMP/pw" node test/ui.mjs "$RUNNER_TEMP/ekrani"
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node test/chats.mjs
+      - run: node test/update.mjs
+      - name: Инсталаторът се чете от Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $e = $null
+          [System.Management.Automation.Language.Parser]::ParseInput((Get-Content -Raw -Encoding UTF8 agent\install.ps1), [ref]$null, [ref]$e) | Out-Null
+          if ($e) { $e | ForEach-Object { Write-Host $_.Message }; exit 1 }
+  gotovo:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Пускам версията към Семир
+        run: git push origin "HEAD:refs/heads/gotovo"

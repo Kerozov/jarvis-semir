@@ -1,0 +1,45 @@
+// Тест на „Обнови“: истински пазач и сървър, само GitHub е имитация. node test/update.mjs
+import { spawn } from 'node:child_process'; import { createServer } from 'node:http'; import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'; import { fileURLToPath } from 'node:url';
+import { openDb } from '../server/db.mjs'; import { sha } from '../server/auth.mjs'; import { readState } from '../server/update.mjs';
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), T = mkdtempSync(join(tmpdir(), 'jupd-')), APP = join(T, 'app'), DATA = join(T, 'data'), P = 18790, sleep = ms => new Promise(r => setTimeout(r, ms));
+let pass = 0, bad = 0; const ok = (c, n, x = '') => { c ? pass++ : bad++; if (!c) console.log('✗ ПРОВАЛ ' + n + ' ' + JSON.stringify(x)?.slice(0, 500)); };
+for (const d of ['server', 'agent']) cpSync(join(ROOT, d), join(APP, d), { recursive: true });
+
+/* имитация на GitHub */
+const h40 = s => createHash('sha1').update(s).digest('hex'), git = b => createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
+const base = {}; for (const d of ['server', 'agent']) for (const f of readdirSync(join(APP, d), { recursive: true, withFileTypes: true })) if (f.isFile()) { const p = join(f.parentPath, f.name).slice(APP.length + 1).replaceAll('\\', '/'); base[p] = readFileSync(join(APP, p)); }
+const g = { files: base, log: [], spoil: '', other: false, extra: [], asked: 0, auth: '' }, commit = (msg, ch = {}) => { g.files = { ...base, ...Object.fromEntries(Object.entries(ch).map(([k, v]) => [k, Buffer.from(v)])) }; g.extra = []; g.log.unshift({ sha: h40(msg + g.log.length), parents: [{}], commit: { message: msg + '\n\nподробности', tree: { sha: h40('t' + msg) } } }); return g.log[0].sha; };
+const gh = createServer((q, r) => {
+  const u = new URL(q.url, 'http://x'), p = u.pathname, j = (o, c = 200) => { r.writeHead(c, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); }; g.auth = q.headers.authorization;
+  if (!/^Bearer github_pat_/.test(g.auth)) return j({}, 401); if (p === '/user/repos') return j([{ full_name: 'Kerozov/jarvis-semir' }, ...(g.other ? [{ full_name: 'Kerozov/drugo' }] : [])]);
+  const x = p.replace('/repos/Kerozov/jarvis-semir', ''); if (x === '') return j({}); if (x === '/commits/gotovo') return j(g.log[0]); if (x === '/commits') return j(g.log);
+  if (x.startsWith('/git/trees/')) return j({ tree: [{ path: 'server', type: 'tree' }, { path: 'ПРОЧЕТИ.md', type: 'blob', mode: '100644', sha: h40('x') }, ...Object.entries(g.files).map(([path, b]) => ({ path, type: 'blob', mode: '100644', size: b.length, sha: git(b) })), ...g.extra] });
+  if (x.startsWith('/git/blobs/')) { g.asked++; const b = Object.values(g.files).find(b => git(b) === x.slice(11)); if (!b) return j({}, 404); r.writeHead(200); return r.end(g.spoil ? Buffer.concat([b, Buffer.from('x')]) : b); } j({}, 404);
+}); await new Promise(r => gh.listen(P + 1, '127.0.0.1', r));
+
+const db = openDb(DATA); db.set('hold', true); db.insert('memory', { id: 'pazi', text: 'Да остане след обновяването', at: 1 }); db.run('INSERT INTO sessions VALUES(?,?)', sha('kuki'), Date.now() + 9e8); db.raw.close();
+const keeper = spawn(process.execPath, ['--no-warnings', join(APP, 'server', 'start.mjs')], { env: { ...process.env, JARVIS_DATA: DATA, PORT: String(P), GITHUB_API: `http://127.0.0.1:${P + 1}`, HOLD_MS: '1500', TRY_MS: '8000' }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; keeper.stdout.on('data', x => out += x); keeper.stderr.on('data', x => out += x);
+const H = { cookie: 'jarvis=kuki', 'x-jarvis': '1', 'content-type': 'application/json' };
+async function state() { try { const r = await fetch(`http://127.0.0.1:${P}/api/events`, { headers: H, signal: AbortSignal.timeout(3000) }), rd = r.body.getReader(); let s = ''; while (!s.includes('\n\n')) s += Buffer.from((await rd.read()).value).toString('latin1'); await rd.cancel(); return JSON.parse(Buffer.from(s.slice(6, s.indexOf('\n\n')), 'latin1').toString()); } catch { return null; } }
+const post = async (n, b = {}) => { const r = await fetch(`http://127.0.0.1:${P}/api/${n}`, { method: 'POST', headers: H, body: JSON.stringify(b) }); return (await r.json()).error || ''; };
+const until = async (f, n, ms = 25e3) => { const e = Date.now() + ms; let s; while (Date.now() < e) { s = await state(); if (s && f(s)) { ok(true, n); return s; } await sleep(200); } ok(false, n, { upd: s?.upd, ver: s?.ver, out: out.slice(-500) }); return s || { upd: {}, msgs: [] }; };
+const KEY = 'github_pat_' + 'a'.repeat(30), app0 = base['server/public/app.js'].toString(), srv0 = base['server/server.mjs'].toString();
+try {
+  commit('Първа'); await until(s => s.upd.s === 'idle' && !s.upd.key, 'тръгва през пазача'); ok(await post('update') !== '', 'без ключ не обновява');
+  ok((await post('update_key', { key: 'ghp_' + 'a'.repeat(36) })).includes('github_pat_'), 'общ ключ се отказва'); g.other = true; ok((await post('update_key', { key: KEY })).includes('други repo'), 'ключ за повече repo-та се отказва'); g.other = false;
+  ok(await post('update_key', { key: KEY }) === '', 'верен ключ се приема'); let s = await until(s => s.upd.s === 'same', 'същият код не се предлага'); ok(!JSON.stringify(s).includes(KEY), 'ключът не стига до екрана'); const v0 = s.ver;
+
+  const v1 = commit('Нов бутон', { 'server/public/app.js': app0 + '\n// v1\n', 'agent/agent.mjs': base['agent/agent.mjs'] + '\n// v1\n' }); await post('update_check'); s = await until(s => s.upd.s === 'new', 'вижда новата версия'); ok(s.upd.notes[0] === 'Нов бутон', 'казва какво е новото', s.upd);
+  g.asked = 0; ok(await post('update') === '', 'Обнови тръгва'); s = await until(s => s.ver === v1 && s.upd.s === 'same', 'новата версия работи'); ok(g.asked === 2, 'сваля само промененото', g.asked); ok(v0 !== s.ver && s.mem.some(m => m.id === 'pazi') && s.msgs.at(-1).t.includes('Обнових се'), 'данните са там и казва, че е готово', s.msgs.at(-1));
+  ok((await (await fetch(`http://127.0.0.1:${P}/app.js`)).text()).endsWith('// v1\n') && (await (await fetch(`http://127.0.0.1:${P}/agent/agent.mjs`)).text()).endsWith('// v1\n'), 'екранът и програмата за компютрите са новите'); ok(readdirSync(join(DATA, 'backups')).some(f => f.startsWith('predi-')), 'има копие отпреди');
+
+  commit('Счупена', { 'server/server.mjs': 'throw new Error("счупено");' }); await post('update'); s = await until(s => s.upd.s === 'err', 'счупена версия не минава пробата'); ok(s.ver === v1 && s.upd.err.includes('Останах на старата'), 'старата не е спирала', s.upd);
+  g.spoil = 'x'; commit('Повредена', { 'server/public/app.js': app0 + '// v2\n' }); await post('update'); s = await until(s => s.upd.err.includes('повредено'), 'повредено сваляне се хваща'); g.spoil = ''; ok(s.ver === v1, 'и нищо не се сменя');
+  commit('Лоша пътека'); g.extra = [{ path: 'server/../../izlez.mjs', type: 'blob', mode: '100644', size: 1, sha: h40('z') }]; await post('update'); await until(s => s.upd.err.includes('неочаквани файлове'), 'път извън папката се отказва'); g.extra = [{ path: 'server/vrazka.mjs', type: 'blob', mode: '120000', size: 1, sha: h40('z') }]; await post('update'); await sleep(500); ok((await state()).upd.err.includes('неочаквани'), 'символна връзка се отказва');
+
+  for (const [n, code] of [['Пада', "if(process.env.JARVIS_KEEPER)process.exit(3);\n"], ['Зависва', "if(process.env.JARVIS_KEEPER)await new Promise(r=>setTimeout(r,1e9));\n"], ['Пада след малко', "if(process.env.JARVIS_KEEPER)setTimeout(()=>process.exit(4),700);\n"]]) { const v = commit(n, { 'server/server.mjs': srv0.replace("const HERE", code + 'const HERE') }); await post('update'); s = await until(s => s.ver === v1 && s.msgs.at(-1).t.includes('върнах старата') && s.upd.s === 'new' && s.upd.bad, `„${n}“ се връща сама`); ok(readState(DATA).bad === v && !readState(DATA).trial, 'помни лошата', readState(DATA)); await post('say', { text: '' }); const d = openDb(DATA); d.run("DELETE FROM messages WHERE text LIKE '%върнах старата%'"); d.raw.close(); }
+  const v3 = commit('Поправена', { 'server/public/app.js': app0 + '\n// v3\n' }); await post('update'); await until(s => s.ver === v3 && s.upd.s === 'same', 'след това нормална версия минава'); ok(readdirSync(join(DATA, 'versii')).length <= 2, 'старите версии не се трупат', readdirSync(join(DATA, 'versii')));
+  const back = commit('Връщане към първата'); await post('update'); await until(s => s.ver === back && s.upd.s === 'same', 'и към вече познат код');
+} finally { keeper.kill('SIGTERM'); const c = await Promise.race([new Promise(r => keeper.on('close', r)), sleep(5000).then(() => 'виси')]); ok((c === 0 || process.platform === 'win32') && await state() === null, 'спира чисто', c); gh.close(); gh.closeAllConnections(); }
+try { rmSync(T, { recursive: true, force: true }); } catch { /* Windows */ } console.log(`Обновяване: ${pass} от ${pass + bad} минаха`); process.exit(bad ? 1 : 0);
