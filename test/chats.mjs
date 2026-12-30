@@ -1,5 +1,5 @@
 // Четенето на чатове: измислени бази със същия строеж като на WhatsApp за Mac и известията на Windows.   node test/chats.mjs
-import { DatabaseSync } from 'node:sqlite'; import { mkdtempSync, existsSync, mkdirSync, readdirSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'; import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite'; import { mkdtempSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'; import { fileURLToPath } from 'node:url';
 import { readFeed } from '../agent/agent.mjs';
 export const WA = 'Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite';
 export function fakeWhatsApp(file) {
@@ -43,5 +43,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   ok(s2?.bot === 'land' && s2.brief.includes('Направи страницата.') && s2.brief.includes('Готов текст за дивана') && s2.safe === 1 && s2.title === 'Поредица · стъпка 3' && db.get("SELECT 1 FROM messages WHERE text LIKE 'Текстът е готов.%'"), 'после съобщението и следващата стъпка с резултата от предишната', s2);
   fin(s2, 'Страницата е готова'); ok(db.get('SELECT count(*) c FROM tasks WHERE auto=?', au.id).c === 2, 'след последната стъпка не тръгва нищо');
   fl.hook(J(au.trig).key, 'Поръчка 13'); fl.toggle(au.id, false); fin(db.get("SELECT * FROM tasks WHERE auto=? AND step=0 AND status='queue'", au.id), 'х'); ok(db.get('SELECT count(*) c FROM tasks WHERE auto=?', au.id).c === 3, 'изключена автоматизация спира поредицата');
+  for (const c of [db.raw, w.db, x, v]) try { c.close(); } catch { /* вече е затворена */ } try { rmSync(D, { recursive: true, force: true }); } catch { /* Windows понякога държи файла */ }
   console.log(`Чатове: ${n - bad} от ${n} минаха`); process.exit(bad ? 1 : 0);
 }

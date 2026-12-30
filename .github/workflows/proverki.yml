@@ -1,42 +1,66 @@
-# Пуска се на ръка от Actions: същите тестове и на истински Windows. Версиите към Семир излизат с node test/vsichki.mjs --pusni.
+# Качване в main: всички тестове на Linux и тези за компютрите на Windows. Минат ли, клонът gotovo се мести точно на тествания commit
+# и до пет минути при Семир излиза бутонът за новата версия. Не минат ли, при него нищо не се променя.
+# Не тръгнат ли проверките (изчерпани минути, плащане), същото прави от компютър: node test/vsichki.mjs --pusni
 name: Проверки
 on:
+  push:
+    branches: [main]
+    paths: ['server/**', 'agent/**', 'test/**', 'install-server.sh', '.github/workflows/proverki.yml']
   workflow_dispatch:
 permissions:
   contents: read
+# По-новото качване спира проверката на предишното: пуска се само последното.
 concurrency:
   group: proverki-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Цялата история: test/nazad.mjs пуска и версията, която сега е при Семир, а test/update.mjs обновява от първата.
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v5
         with: { node-version: 24 }
       - name: Програмите, с които се тества (моделът е имитация, не се харчат токени)
         run: |
           npm install -g --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
-          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright-core
-      - run: bash -n install-server.sh && bash -n agent/install.sh
-      - run: node test/guard.mjs
-      - run: node test/chats.mjs
-      - run: node test/update.mjs
-      - run: node test/e2e.mjs
-      - run: mkdir -p "$RUNNER_TEMP/ekrani" && PW="$RUNNER_TEMP/pw" node test/ui.mjs "$RUNNER_TEMP/ekrani"
+          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright-core@1.63.0
+      - run: PW="$RUNNER_TEMP/pw" node test/vsichki.mjs
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
         with: { node-version: 24 }
-      - run: node test/chats.mjs
-      - run: node test/update.mjs
+      # Само това, което при него върви на Windows. Таблото е на Linux сървър.
+      - run: node test/vsichki.mjs --samo=agent,chats
       - name: Инсталаторът се чете от Windows PowerShell 5.1
         shell: powershell
         run: |
           $e = $null
           [System.Management.Automation.Language.Parser]::ParseInput((Get-Content -Raw -Encoding UTF8 agent\install.ps1), [ref]$null, [ref]$e) | Out-Null
           if ($e) { $e | ForEach-Object { Write-Host $_.Message }; exit 1 }
+  # Само тази стъпка може да пише в проекта и тя не пуска нито код от него, нито чужди пакети.
+  gotovo:
+    if: github.ref == 'refs/heads/main'
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: Пускам версията към Семир
+        run: |
+          if git rev-parse -q --verify origin/gotovo >/dev/null; then
+            if git merge-base --is-ancestor "$GITHUB_SHA" origin/gotovo; then echo "Тази версия вече е пусната."; exit 0; fi
+            git merge-base --is-ancestor origin/gotovo "$GITHUB_SHA" || { echo "::error::В gotovo има нещо, което го няма в main. Нищо не е пуснато."; exit 1; }
+            { echo "### Това ще прочете Семир"; git log --no-merges --format='- %s' "origin/gotovo..$GITHUB_SHA" -- server agent; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # Промяна в самите проверки не пречи тук. GitHub приема файл от .github/workflows от този ключ, ако същият файл със същото съдържание вече е в друг клон, а той току-що е дошъл с main.
+          git push origin "$GITHUB_SHA:refs/heads/gotovo" || { echo "::error::Тестовете минаха, но GitHub не даде да преместя клона gotovo и при Семир няма нова версия. Пусни я от компютър: node test/vsichki.mjs --pusni"; exit 1; }

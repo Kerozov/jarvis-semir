@@ -1,7 +1,7 @@
 // Пълен тест: истински сървър, истинска програма, истински Claude Code и Codex, само моделът е имитация.
 // Пуска се с: node test/e2e.mjs   (claude и codex трябва да са в PATH)
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,13 +10,14 @@ import { fakeWhatsApp, WA } from './chats.mjs';
 import { fakeModels } from './fake-models.mjs';
 import { totpAt } from '../server/auth.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), T = mkdtempSync(join(homedir(), '.jarvis-test-')), PART = process.argv[2] || '', PORT = 18687 + 100 * (Number(PART) || 1), MP = PORT + 1;
-const URL_ = `http://127.0.0.1:${PORT}`; 
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), PART = process.argv[2] || '', PORT = 18687 + 100 * (Number(PART) || 1), MP = PORT + 1;
+const URL_ = `http://127.0.0.1:${PORT}`;
 if (!PART) {   // четирите части вървят едновременно
   const run = n => new Promise(r => { const p = spawn(process.execPath, [fileURLToPath(import.meta.url), n], { stdio: 'inherit' }); p.on('close', r); });
   process.exit((await Promise.all([run('1'), run('2'), run('3'), run('4')])).some(Boolean) ? 1 : 0);
 }
-const G = mkdtempSync(join(tmpdir(), 'potok-'));
+const T = mkdtempSync(join(homedir(), '.jarvis-test-')), G = mkdtempSync(join(tmpdir(), 'potok-'));
+const DULGA = 'dulga-' + process.pid;   // Claude Code вече отказва голо sleep, затова дългата работа е отделна програма с име, което се търси
 let pass = 0, bad = 0; const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ok = (c, n, x = '') => { c ? pass++ : bad++; console.log(`${c ? '✓' : '✗ ПРОВАЛ'} ${n}${c ? '' : ' ' + JSON.stringify(x).slice(0, 600)}`); };
 
@@ -57,7 +58,7 @@ function script(q, who) {
     { calls: [CX('step', { number: 1, state: 'done' })] }, { calls: [CX('step', { number: 2, state: 'done' })] }, { calls: [CX('step', { number: 3, state: 'done' })] },
     { calls: [CX('ask', { kind: 'creative', title: 'Харесва ли ти визията?', files: ['vizia.txt'] })] }, { text: 'Чакам.' },
     { calls: [CX('finish', { summary: 'Визията е готова.' })] }, { text: 'Готово.' }][n] || { text: 'край' };
-  if (all.includes('ЗАДАЧА: Дълга')) return n === 0 ? { calls: [J('plan', { steps: ['а', 'б', 'в'] }), { name: 'Bash', input: { command: 'sleep 40', description: 'Чака дълго' } }] } : n < 3 ? { calls: [J('step', { number: 1, state: 'done' }), J('step', { number: 2, state: 'done' }), J('step', { number: 3, state: 'done' })] } : n < 5 ? { calls: [J('finish', { summary: 'ок' })] } : { text: 'край' };
+  if (all.includes('ЗАДАЧА: Дълга')) return n === 0 ? { calls: [J('plan', { steps: ['а', 'б', 'в'] }), { name: 'Bash', input: { command: `node -e "setTimeout(() => {}, 40000)" ${DULGA}`, description: 'Чака дълго' } }] } : n < 3 ? { calls: [J('step', { number: 1, state: 'done' }), J('step', { number: 2, state: 'done' }), J('step', { number: 3, state: 'done' })] } : n < 5 ? { calls: [J('finish', { summary: 'ок' })] } : { text: 'край' };
   if (all.includes('ЗАДАЧА: Поток')) {   // всяка задача пише собствен файл и чака тестът да я пусне
     const k = /ЗАДАЧА: Поток (\d)/.exec(all)[1], c = who === 'claude' ? J : CX, cmd = `echo rabota-${k} > potok-${k}.txt; until [ -e ${G}/go${k} ]; do sleep 0.2; done`;
     (mode.sys ??= {})[k] = all;
@@ -86,11 +87,16 @@ const wrap = (q, who) => { const s = script(q, who), cwd = /(?:working directory
 
 const model = await fakeModels(wrap, MP);
 const tgSent = []; let tgText = '', tgN = 0;
-const tgSrv = createServer(async (q, r) => { let b = ''; for await (const c of q) b += c; if (q.url.includes('getUpdates')) { const x = tgText; tgText = ''; return r.end(JSON.stringify({ ok: true, result: x ? [{ update_id: ++tgN, message: { chat: { id: 42, type: 'private' }, date: Date.now() / 1000, text: x } }] : [] })); }  tgSent.push(JSON.parse(b)); r.end('{"ok":true}'); }).listen(MP + 1, '127.0.0.1');
-const cleanEnv = x => ({ PATH: process.env.PATH, NO_PROXY: '127.0.0.1', LANG: 'C.UTF-8', ...x });
+const tgSrv = createServer(async (q, r) => { let b = ''; for await (const c of q) b += c; if (q.url.includes('getUpdates')) { const x = tgText; tgText = ''; return r.end(JSON.stringify({ ok: true, result: x ? [{ update_id: ++tgN, message: { chat: { id: 42, type: 'private' }, date: Date.now() / 1000, text: x } }] : [] })); }  tgSent.push(/json/.test(q.headers['content-type']) ? JSON.parse(b) : { text: '', file: b.length }); r.end('{"ok":true}'); }).listen(MP + 1, '127.0.0.1');
+const cleanEnv = x => ({ PATH: process.env.PATH, NO_PROXY: '127.0.0.1', ...x });
 const boot = () => { const p = spawn(process.execPath, [join(ROOT, 'server/server.mjs')], { env: cleanEnv({ JARVIS_DATA: join(T, 'data'), PORT, TICK_MS: 400, QUIET_MS: 1200, TELEGRAM_API: `http://127.0.0.1:${MP + 1}` }), stdio: ['ignore', 'pipe', 'inherit'] }); p.stdout.on('data', () => {}); return p; };
 let server = boot(); const kids = [];
-const end = c => { for (const k of kids) k.kill(); server.kill(); model.close(); tgSrv.close(); console.log(`\n${pass} минаха, ${bad} не минаха. ${T}`); process.exit(c); };
+// Минал тест чисти след себе си. Провален оставя папката, за да се види какво е станало.
+const end = async c => {
+  for (const k of kids) k.kill(); server.kill(); model.close(); tgSrv.close(); console.log(`\n${pass} минаха, ${bad} не минаха.${c ? ' Папката остава за преглед: ' + T : ''}`);
+  if (!c) { await sleep(800); for (const d of [T, G]) try { rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* Windows още я държи */ } }
+  process.exit(c);
+};
 process.on('uncaughtException', e => { console.error(e); end(1); });
 setTimeout(() => { console.error('Тестът отне твърде дълго.'); end(1); }, 170e3);
 
@@ -111,7 +117,7 @@ ok((await api('/api/login', { pw: 'dalga-parola-1', totp: totpAt(sec, step()) })
 jar = keep; ok((await api('/api/hold', { on: 0 }, {})).s === 403, 'заявка от чужд сайт се отказва');
 
 /* ---------- състояние ---------- */
-let S = null; (async function listen() { for (;;) try { const r = await fetch(URL_ + '/api/events', { headers: { cookie: keep } }), d = new TextDecoder(); let b = ''; for await (const c of r.body) { b += d.decode(c, { stream: true }); let i; while ((i = b.indexOf('\n\n')) >= 0) { const l = b.slice(0, i); b = b.slice(i + 2); if (l.startsWith('data: ')) S = JSON.parse(l.slice(6)); } } } catch { await sleep(200); } })();
+let S = null; (async function listen() { for (;;) try { const r = await fetch(URL_ + '/api/events', { headers: { cookie: keep } }), d = new TextDecoder(); let b = ''; for await (const c of r.body) { b += d.decode(c, { stream: true }); let i; while ((i = b.indexOf('\n\n')) >= 0) { const l = b.slice(0, i); b = b.slice(i + 2); if (l.startsWith('data: ')) { const d = JSON.parse(l.slice(6)); S = d.part ? { ...S, ...d } : d; } } } } catch { await sleep(200); } })();
 const until = async (f, n, ms = 25e3) => { const e = Date.now() + ms; while (Date.now() < e) { try { if (S && f()) { ok(true, n); return true; } } catch { /* още не */ } await sleep(100); } ok(false, n, { tasks: S?.tasks, wait: S?.wait, msgs: S?.msgs?.slice(-3) }); return false; };
 const T_ = n => S.tasks.find(t => t.t.startsWith(n));
 
@@ -169,7 +175,7 @@ await until(() => T_('Лендинг').s === 'done' && T_('Лендинг').p ==
 await until(() => T_('Визия').s === 'done', 'задачата с Codex завършва');
 ok(S.mem.some(m => m.text.includes('21 дни') && m.client === 'Липа Мебели'), 'наученото от агента е в общата памет');
 ok(S.usage.some(u => u.provider === 'claude') && S.usage.some(u => u.provider === 'codex'), 'разходът по модели се брои');
-end(bad ? 1 : 0);
+await end(bad ? 1 : 0);
 }
 
 if (PART === '4') {
@@ -193,11 +199,11 @@ await post('decide', { id: w.id, how: 'approved', answer: 'Семир го из�
 mode.brain = all => { mode.brainSaw = all; return { reply: 'Ок.', actions: [] }; }; await post('say', { text: 'Добре' }); await until(() => S.msgs.at(-1).t === 'Ок.', 'разговорът продължава', 40e3); ok(!mode.brainSaw.includes('кога е готова страницата'), 'преразказът от чата не влияе на следващите команди');
 /* ново съобщение, сигнал, проба, спиране */
 ok((await post('auto_save', { name: 'Дума', trig: { type: 'chat_msg', words: ['цена'] }, act: { type: 'notify', text: 'Питат за цена.' } })).s === 200, 'автоматизация от екрана'); wa.msg(1, 'Каква е цената за две?', {}); await until(() => S.msgs.some(m => m.t.startsWith('Питат за цена.')), 'ново съобщение с дума'); wa.msg(1, 'и цена с доставка?', {}); await until(() => S.msgs.filter(m => m.t.startsWith('Питат за цена.')).length === 2, 'и следващото, по веднъж'); await sleep(1500); ok(S.msgs.filter(m => m.t.startsWith('Питат за цена.')).length === 2, 'без повторения');
-await post('auto_ready', { i: 4 }); await until(() => S.autos.some(a => a.trig.type === 'hook'), 'готовите се включват с един бутон'); const hk = S.autos.find(a => a.trig.type === 'hook'); ok((await fetch(URL_ + '/in/' + hk.trig.key, { method: 'POST', body: '{"поръчка":17}' })).status === 200 && (await fetch(URL_ + '/in/nqma-takuv', { method: 'POST' })).status === 404, 'сигнал отвън само с тайния адрес'); await until(() => S.msgs.some(m => m.t.includes('"поръчка":17')), 'сигналът стига до Семир');
+await post('auto_ready', { i: 4 }); await until(() => S.autos.some(a => a.trig.type === 'hook'), 'готовите се включват с един бутон'); const hk = S.autos.find(a => a.trig.type === 'hook'); ok((await fetch(URL_ + '/in/' + hk.trig.key, { method: 'POST', body: '{"поръчка":17}' })).status === 200 && (await fetch(URL_ + '/in/nqma-takuv', { method: 'POST' })).status === 404, 'сигнал отвън само с тайния адрес'); await until(() => S.msgs.some(m => m.t.includes('поръчка: 17')), 'сигналът стига до Семир');
 ok((await post('auto_save', { name: 'Кръг', trig: { type: 'task_done', bot: 'copy' }, act: { type: 'task', bot: 'copy', brief: 'х' } })).s === 400, 'автоматизация, която пуска сама себе си, се отказва'); ok((await post('auto_save', { name: 'Често', trig: { type: 'every', min: 1 }, act: { type: 'notify', text: 'x' } })).s === 400, 'твърде често също');
 tgText = 'Кой чака отговор?'; await until(() => tgSent.some(m => /чака отговор|Никой/.test(m.text)), 'Jarvis отговаря и в Telegram');
 await post('chat_set', { id: iv().id, watch: false }); await until(() => !iv().on && !iv().x, 'спреш ли следенето, прочетеното се маха от сървъра');
-end(bad ? 1 : 0);
+await end(bad ? 1 : 0);
 }
 if (PART === '3') {
 /* ---------- трите компютъра едновременно ---------- */
@@ -220,7 +226,7 @@ for (const n of [1, 3, 4, 5]) go(n);
 await until(() => st(1) === 'done' && st(3) === 'done' && st(5) === 'done', 'всяка завършва самостоятелно', 60e3);
 await api('/api/decide', { id: S.wait[0].id, how: 'approved' }); await until(() => st(2) === 'done' && on(2) === k2, 'одобрената се довършва на същия компютър', 40e3);
 await until(() => st(4) === 'done', 'и прекъснатата продължава и завършва', 100e3);
-end(bad ? 1 : 0);
+await end(bad ? 1 : 0);
 }
 
 /* ---------- мързелив модел, лимит, пауза, рестарт ---------- */
@@ -228,11 +234,11 @@ const mk = async (title, x = {}) => { mode.brain = () => ({ reply: 'Добре.'
 await mk('Мързелива'); await until(() => T_('Мързелива')?.s === 'error' && T_('Мързелива').p === 0, 'агент, който само твърди, че е готов, не минава за готов', 40e3);
 await mk('Дълга'); await until(() => T_('Дълга')?.s === 'run' && T_('Дълга').steps.length, 'дълга задача тръгва'); await sleep(1500);
 await api('/api/hold', { on: true }); await until(() => S.hold && T_('Дълга').s === 'queue', '„Спри всичко“ спира работата');
-await sleep(1500); const ps = spawn('pgrep', ['-f', 'sleep 40']); ok(await new Promise(r => ps.on('close', c => r(c !== 0))), 'и програмата на компютъра наистина е спряла');
+await sleep(1500); const ps = spawn('pgrep', ['-f', DULGA]); ok(await new Promise(r => ps.on('close', c => r(c !== 0))), 'и програмата на компютъра наистина е спряла');
 server.kill(); await sleep(500); S = null; server = boot(); await until(() => S.hold && T_('Дълга').s === 'queue', 'след рестарт на сървъра всичко е запазено');
 await api('/api/hold', { on: false }); await until(() => T_('Дълга').s === 'done', 'задачата продължава оттам и завършва', 40e3);
 mode.limit = true; await mk('Лендинг за Липа 2'); await until(() => /Лимитът/.test(S.tasks.find(t => t.t.endsWith('2'))?.lg), 'при свършен лимит задачата чака, а не се губи', 40e3);
 await api('/api/pause', { id: S.tasks.find(t => t.t.endsWith('2')).id }); await until(() => S.tasks.find(t => t.t.endsWith('2')).s === 'pause', 'пауза на една задача');
 await until(() => existsSync(join(pro.H, '.jarvis/backups')), 'нощното копие стига до компютъра', 30e3).catch(() => {});
 await api('/api/device_off', { id: S.devices[0].id }); await until(() => !S.devices.length, 'компютър може да се откачи');
-end(bad ? 1 : 0);
+await end(bad ? 1 : 0);

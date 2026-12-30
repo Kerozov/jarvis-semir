@@ -24,12 +24,12 @@ export function makeAuth(db, dir) {
   const pwHash = (pw, salt) => scryptSync(pw, Buffer.from(salt, 'hex'), 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString('hex');
   function blocked(ip) { const f = fails.get(ip); if (f && f.t < Date.now()) fails.delete(ip); return (fails.get(ip)?.n || 0) >= 8; }
   function fail(ip) { const f = fails.get(ip) || { n: 0 }; f.n++; f.t = Date.now() + 15 * 60e3; fails.set(ip, f); if (fails.size > 5000) fails.clear(); }
+  // Един код важи само веднъж. 'used': верен е, но вече е ползван, например на другото устройство преди секунди.
   function checkTotp(secret, code) {
-    const now = Math.floor(Date.now() / 30e3), last = db.cfg('totp_last', 0);
-    for (const s of [now, now - 1, now + 1]) if (s > last && same(totpAt(secret, s), String(code || '').replace(/\D/g, ''))) { db.set('totp_last', s); return true; }
-    return false;
+    const now = Math.floor(Date.now() / 30e3), last = db.cfg('totp_last', 0), hit = [now, now - 1, now + 1].filter(s => same(totpAt(secret, s), String(code || '').replace(/\D/g, ''))), s = hit.find(s => s > last);
+    if (s) db.set('totp_last', s); return s ? 'ok' : hit.length ? 'used' : '';
   }
-  function session() { const t = randomBytes(32).toString('base64url'); db.run('DELETE FROM sessions WHERE exp<?', Date.now()); db.run('INSERT INTO sessions VALUES(?,?)', sha(t), Date.now() + 30 * 864e5); return t; }
+  function session() { const t = randomBytes(32).toString('base64url'); db.run('DELETE FROM sessions WHERE exp<?', Date.now()); db.run('INSERT INTO sessions(hash,exp) VALUES(?,?)', sha(t), Date.now() + 30 * 864e5); return t; }
   return {
     ready: () => !!db.cfg('auth'),
     blocked, fail,
@@ -42,17 +42,19 @@ export function makeAuth(db, dir) {
       return { secret, uri: `otpauth://totp/Jarvis:Semir?secret=${secret}&issuer=Jarvis` };
     },
     confirm(ip, code, totp) {
+      if (db.cfg('auth')) return { e: 'Вече е настроено. Влез с паролата си и със следващия код.' };   // второ натискане: не е грешен опит
       const a = db.cfg('auth_new');
-      if (db.cfg('auth') || !a || !same(String(code || '').trim().toLowerCase(), db.cfg('setup_code'))) { fail(ip); return { e: 'Започни настройването отначало.' }; }
-      if (!checkTotp(a.secret, totp)) { fail(ip); return { e: 'Кодът от приложението не съвпада. Изчакай следващия и опитай пак.' }; }
+      if (!a || !same(String(code || '').trim().toLowerCase(), db.cfg('setup_code'))) { fail(ip); return { e: 'Започни настройването отначало.' }; }
+      if (checkTotp(a.secret, totp) !== 'ok') { fail(ip); return { e: 'Кодът от приложението не съвпада. Изчакай следващия и опитай пак.' }; }
       db.set('auth', a); db.run("DELETE FROM settings WHERE k IN('auth_new','setup_code')"); rmSync(codeFile, { force: true });
       return { token: session() };
     },
     login(ip, pw, totp) {
       const a = db.cfg('auth');
       if (!a) return { e: 'Още не е настроено.' };
-      const ok = same(pwHash(String(pw || ''), a.salt), a.hash);
-      if (!ok || !checkTotp(a.secret, totp)) { fail(ip); return { e: 'Паролата или кодът не са верни.' }; }
+      const ok = same(pwHash(String(pw || ''), a.salt), a.hash) && checkTotp(a.secret, totp);
+      if (ok === 'used') return { e: 'Този код вече е използван. Изчакай следващия (до 30 секунди) и опитай пак.' };
+      if (!ok) { fail(ip); return { e: 'Паролата или кодът не са верни.' }; }
       fails.delete(ip); return { token: session() };
     },
     valid: t => !!t && !!db.get('SELECT 1 FROM sessions WHERE hash=? AND exp>?', sha(t), Date.now()),

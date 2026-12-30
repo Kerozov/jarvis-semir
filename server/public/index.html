@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="app.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="oshte.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -17,11 +17,12 @@
   <header id="top"><div class="j" id="face"></div><div><h1 id="hi"></h1><p id="sub"></p></div><button id="hold" data-a="hold"></button></header>
   <main id="main">
     <div class="scroll" id="view" hidden></div>
-    <div class="scroll" id="log" tabindex="-1"><div id="chat" role="log" aria-label="Разговор с Jarvis"></div></div>
+    <div class="scroll" id="log" tabindex="-1"><div id="chat" role="log" aria-live="off" aria-label="Разговор с Jarvis"></div></div>
     <div id="compose">
       <div id="chips"></div>
       <div id="mode" hidden></div>
-      <form id="form"><button type="button" class="round" id="mic" data-a="mic" aria-label="Говори" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4"/></svg></button><textarea id="say" rows="1" aria-label="Съобщение до Jarvis" placeholder="Кажи на Jarvis"></textarea><button class="round" aria-label="Прати"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
+      <div id="tray" class="tray" aria-label="Файлове към съобщението" hidden></div>
+      <form id="form"><button type="button" id="clip" data-a="clip" data-v="" aria-label="Добави файл или снимка"><svg class="ic" viewBox="0 0 24 24"><path d="M20 11l-8.500 8.500a5 5 0 01-7-7L13 4a3.500 3.500 0 015 5l-8.500 8.500a2 2 0 01-3-3L14 7"/></svg></button><textarea id="say" rows="1" aria-label="Съобщение до Jarvis" placeholder="Кажи на Jarvis"></textarea><button type="button" class="round" id="mic" data-a="mic" aria-label="Говори" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM6 11a6 6 0 0012 0M12 17v4"/></svg></button><button class="round" id="send" aria-label="Прати"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
     </div>
   </main>
   <aside id="work" aria-label="Какво върви"></aside>
@@ -29,8 +30,11 @@
   <div id="devs" role="group" aria-label="Компютри"></div>
 </div>
 <div id="gate" class="gate" hidden></div>
-<div id="net" class="net" hidden>Няма връзка със сървъра. Опитвам пак.</div>
-<dialog id="sheet"></dialog>
-<div id="toast" class="toast" role="alert" popover="manual" hidden></div>
+<div id="net" class="net" role="status" hidden>Няма връзка със сървъра. Опитвам пак.</div>
+<dialog id="sheet" tabindex="-1"><button class="close" data-a="shut" aria-label="Затвори"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></dialog>
+<section id="toast" class="toast" role="alert" popover="manual" hidden></section>
+<div id="drop" class="dropin" hidden><b>Пусни файловете тук</b></div>
+<div id="live" class="vh" aria-live="polite"></div>
+<input type="file" id="pick" multiple hidden>
 </body>
 </html>

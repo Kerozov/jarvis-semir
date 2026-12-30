@@ -21,13 +21,16 @@ main() {
     mkdir -p "$HOME_DIR/node"; tar -xzf "$TMP/node.tar.gz" -C "$HOME_DIR/node" --strip-components 1
   fi
   echo "2/3 Свързвам компютъра с таблото…"
-  curl -fsSL "$URL/agent/agent.mjs" -o "$HOME_DIR/agent.mjs"
+  # Новото се слага чак когато всичко е наред. Дотогава старата програма, ако има такава, си върви.
+  curl -fsSL "$URL/agent/agent.mjs" -o "$HOME_DIR/agent.nova.mjs"
+  "$NODE" --check "$HOME_DIR/agent.nova.mjs" 2>/dev/null || { echo "Програмата се свали повредена. Пусни командата пак."; exit 1; }
   J_URL="$URL" J_CODE="$CODE" J_DIR="$HOME_DIR" "$NODE" --input-type=module -e '
     import { readFileSync, writeFileSync } from "node:fs";
     const e = process.env, f = e.J_DIR + "/config.json"; let old = {}; try { old = JSON.parse(readFileSync(f, "utf8")); } catch {}
     const r = await fetch(e.J_URL + "/agent/pair", { method: "POST", body: JSON.stringify({ code: e.J_CODE }) }), o = await r.json();
     if (!r.ok) { console.error(o.error); process.exit(1); }
     writeFileSync(f, JSON.stringify({ work: old.work, url: e.J_URL, token: o.token, name: o.name, path: e.PATH }, null, 2), { mode: 0o600 });'
+  rm -f "$HOME_DIR/proba.json" "$HOME_DIR/obnova.json"; mv -f "$HOME_DIR/agent.nova.mjs" "$HOME_DIR/agent.mjs"
   echo "3/3 Пускам програмата…"
   if [ "$OS" = darwin ]; then
     local P="$HOME/Library/LaunchAgents/bg.jarvis.agent.plist"
@@ -54,7 +57,7 @@ PLIST
   local C=0; PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
   command -v claude >/dev/null || { echo "Внимание: не намирам Claude Code на този компютър."; C=1; }
   command -v codex >/dev/null || { echo "Внимание: не намирам Codex на този компютър."; C=1; }
-  [ $C = 0 ] || echo "Инсталирай липсващото и влез в акаунта. Jarvis ще го открие сам до 10 минути."
+  [ $C = 0 ] || echo "Инсталирай липсващото и влез в акаунта. Jarvis ще го открие сам до минута."
   echo "Готово. Виж таблото: $URL"
 }
 main
