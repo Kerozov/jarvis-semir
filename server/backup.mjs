@@ -63,7 +63,7 @@ export function makeBackup(db, { data, local, disk }) {
   // Къде го има: компютрите сами казват кое е последното при тях. Старите програми не казват и за тях се мълчи.
   function text(last) {
     if (!last) return bad ? `Още няма копие: ${bad.err}.` : 'Първото копие става тази нощ.';
-    const dm = d => `${+d.slice(8)}.${d.slice(5, 7)}`, the = n => n === 'Настолен' ? 'Настолния' : n, l = db.all('SELECT name,info FROM devices WHERE gone=0 ORDER BY kind DESC').map(d => ({ n: the(d.name), h: J(d.info).have })).filter(d => /^\d{4}-\d\d-\d\d$/.test(d.h));
+    const dm = d => `${+d.slice(8)}.${d.slice(5, 7)}`, the = n => ({ 'Настолен': 'Настолния', 'Другият лаптоп': 'Другия лаптоп' })[n] || n, l = db.all('SELECT name,info FROM devices WHERE gone=0 ORDER BY kind DESC').map(d => ({ n: the(d.name), h: J(d.info).have })).filter(d => /^\d{4}-\d\d-\d\d$/.test(d.h));
     const has = l.filter(d => d.h >= last).map(d => d.n), old = l.filter(d => d.h < last), and = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} и ${a.at(-1)}` : a[0];
     return [`Последно копие: ${dm(last)}, проверено.`, has.length && `Има го и на ${and(has)}.`, ...old.map(d => `На ${d.n} последното е от ${dm(d.h)}.`), bad && `Следващото още не е станало: ${bad.err}. Опитвам пак на всеки час.`].filter(Boolean).join(' ');
   }

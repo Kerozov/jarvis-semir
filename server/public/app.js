@@ -5,7 +5,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)'), keys = matchMedia('
 // Паметта на браузъра може да е забранена (частен режим) или пълна: тогава просто не помним.
 const mem = (k, v, b = localStorage) => { try { if (v === undefined) return b.getItem(k); if (v === null) b.removeItem(k); else b.setItem(k, v); } catch { /* без памет */ } return null; };
 const theme = () => mem('jarvis-theme') || '', paint = () => { const t = theme(), r = document.documentElement; if (t) r.dataset.theme = t; else delete r.dataset.theme; }; paint();
-const C = { pro: '#7aa2ff', win: '#ffd23f', air: '#ff9dd6' }, K = ['win', 'pro', 'air'], KN = { pro: 'MacBook Pro', win: 'Настолен', air: 'MacBook Air' }, L = { claude: 'Claude', codex: 'ChatGPT' };
+const C = { pro: '#7aa2ff', win: '#ffd23f', air: '#ff9dd6' }, K = ['win', 'pro', 'air'], KN = { pro: 'MacBook Pro', win: 'Настолен', air: 'Другият лаптоп' }, L = { claude: 'Claude', codex: 'ChatGPT' };
 const TIERN = { light: ['Лека работа', 'Проверки, сверки, подреждане и теглене на данни'], normal: ['Нормална работа', 'Ежедневни задачи, отчети и отговори'], strong: ['Тежка работа', 'Текст, стратегия, планове и страници'] }, TR = ['light', 'normal', 'strong'], D = ['Понеделник', 'Вторник', 'Сряда', 'Четвъртък', 'Петък', 'Събота', 'Неделя', 'Всеки ден', 'Делнични дни'];
 const TABS = [['chat', 'Jarvis', 'chat'], ['now', 'Поглед', 'now'], ['work', 'Задачи', 'tasks'], ['autos', 'Автоматизации', 'bolt'], ['models', 'Модели', 'spark'], ['more', 'Още', 'more']];
 let S = null; const U = { tab: 'chat', sub: '', seg: 'tasks', tf: 'live', fm: '', mode: null, dec: '', pick: {}, full: new Set(), follow: '', asked: 0, hl: '' };
@@ -105,7 +105,7 @@ let rt = 0; function renew() { clearTimeout(rt); if (out.some(o => !o.e) || uppi
 const place = () => mem('jarvis-at', JSON.stringify([U.tab, U.sub, U.seg, U.tf]), sessionStorage);
 function back2() { try { const [t, s, g, f] = JSON.parse(mem('jarvis-at', undefined, sessionStorage)) || []; if (TABS.some(x => x[0] === t)) Object.assign(U, { tab: t, sub: V[s] ? s : '', seg: g, tf: f }); } catch { /* нищо запазено */ } }
 
-const get = i => S.tasks.find(t => t.id === i), ap = i => S.wait.find(a => a.id === i), dev = i => S.devices.find(d => d.id === i), kindOf = i => dev(i)?.kind || '', byKind = k => S.devices.find(d => d.kind === k);
+const get = i => S.tasks.find(t => t.id === i), ap = i => S.wait.find(a => a.id === i), dev = i => S.devices.find(d => d.id === i), kindOf = i => dev(i)?.kind || '', byKind = k => S.devices.find(d => d.kind === k), isWin = d => d?.os ? d.os.startsWith('win') : d?.kind === 'win';   // лаптопът може да е и Windows, и Mac: казва го самият той
 const active = () => S.wait.find(a => a.id === U.dec) || S.wait.find(a => !a.later), runs = () => S.tasks.filter(t => t.s === 'run'), ag = i => S.bots.find(b => b.id === i) || { id: i, n: 'Бот', d: '', kind: 'pro', provider: 'claude', tier: 'normal', model: '' };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const ago = t => { const m = Math.max(1, Math.round((Date.now() - S.skew - t) / 6e4)), d = Math.round(m / 1440); return m < 60 ? `${m} мин` : m < 1440 ? `${Math.round(m / 60)} ч` : d === 1 ? '1 ден' : `${d} дни`; };
@@ -118,7 +118,7 @@ const stT = { run: 'Работи', wait: 'Чака теб', queue: 'Чака р�
 // Точният модел: на задачата, после на бота, иначе този на нивото.
 const mname = (p, m) => S.models.list.find(x => x.p === p && x.id === m)?.n || m || 'Избраният в Codex', mlabel = (p, m) => p === 'codex' && !m ? 'ChatGPT' : `${L[p]} ${mname(p, m)}`;
 const tmodel = t => t.mdl || S.models.map[t.l + '.' + t.tier], bmodel = b => b.model || S.models.map[b.provider + '.' + b.tier];
-export const onD = n => n === 'Настолен' ? 'Настолния' : n;   // „на Настолния“, „Свържи Настолния“
+export const onD = n => ({ 'Настолен': 'Настолния', 'Другият лаптоп': 'Другия лаптоп' })[n] || n;   // „на Настолния“, „Свържи Настолния“
 const ph = (t, s, x = '') => `<header class="ph"><div><h2>${t}</h2><p>${s}</p></div>${x}</header>`, empty = (t, s, x = '') => `<div class="empty"><div class="j">${jarvis}</div><b>${t}</b><span>${s}</span>${x}</div>`;
 const findB = `<button class="rb" data-a="find" aria-label="Търси навсякъде">${ic('find')}</button>`;
 // Текстът от ботовете: само удебелено, заглавия, точки и връзки. Всичко друго се показва както е.
@@ -206,7 +206,7 @@ function tabH() {
 
 /* ---- поглед ---- */
 const W = () => (S?.chats || []).filter(c => c.w).sort((a, b) => a.w - b.w);
-const ferr = e => e === 'NOACCESS' ? 'Трябва разрешение на компютъра' : e === 'ENC' ? 'Тази версия на Viber шифрова историята си. Включи „Известия на Настолния“.' : e;
+const ferr = e => e === 'NOACCESS' ? 'Трябва разрешение на компютъра' : e === 'ENC' ? 'Тази версия на Viber шифрова историята си. Включи „Известия от Windows“.' : e;
 const chatLi = c => `<button class="li" data-a="chatv" data-v="${c.id}">${`<span class="av2">${esc((c.n.match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase())}</span>`}<div><b>${esc(c.n)}</b><span class="one">${esc(c.x || 'Още няма съобщения')}</span></div>${c.w ? `<em class="wt">${ago(c.w)}</em>` : ic('r')}</button>`;
 function clients() {
   const m = new Map(), g = n => { const k = n.toLowerCase(); if (!m.has(k)) m.set(k, { n, run: 0, wait: 0, chat: 0, done: 0, at: 0 }); return m.get(k); };
@@ -614,6 +614,6 @@ async function gate() {
    once2(b, т)     true чак при второто докосване на същия бутон в рамките на 4 секунди.
    Файлове         trayH(ключ) е полето с файлове, files(ключ) са качените им номера, пускането и поставянето работят сами. */
 Object.assign(SH, SH2); Object.assign(act, act2);
-export { S, U, cur, $, $$, esc, ic, I, C, K, KN, L, D, TIERN, TR, api, go$, toast, submit, fail, val, sheet, again, render, go, hd, inp, area, sel, sel2, save, sw, cta, row, head, ph, empty, face, av, jarvis, md, ago, plural, get, ap, dev, kindOf, byKind, ag, clients, clientS, chatLi, taskLi, taskC, filesH, ferr, W, runs, num, mname, mlabel, tmodel, bmodel, theme, paint, voice, setVoice, copyText, stT, once2, upload, trayH, files };
+export { S, U, cur, $, $$, esc, ic, I, C, K, KN, L, D, TIERN, TR, api, go$, toast, submit, fail, val, sheet, again, render, go, hd, inp, area, sel, sel2, save, sw, cta, row, head, ph, empty, face, av, jarvis, md, ago, plural, get, ap, dev, kindOf, byKind, isWin, ag, clients, clientS, chatLi, taskLi, taskC, filesH, ferr, W, runs, num, mname, mlabel, tmodel, bmodel, theme, paint, voice, setVoice, copyText, stT, once2, upload, trayH, files };
 $('#face').innerHTML = jarvis; document.fonts?.ready.then(() => S && wires()); backDraft(); grow(); if (vv) fit();
 const start = () => api('hello').then(h => { $('#net').hidden = true; h.in ? listen() : gate(); }).catch(() => { $('#net').hidden = false; setTimeout(start, 4000); }); start();

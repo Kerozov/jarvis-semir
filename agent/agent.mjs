@@ -2,6 +2,7 @@
 //   node agent.mjs              върви постоянно и взима задачи от таблото
 //   node agent.mjs mcp <файл>   инструментите, които Claude и Codex ползват в задачата
 //   node agent.mjs hook <файл>  пазачът: преценява всяко действие преди да се изпълни
+//   node agent.mjs vhod         намира Claude и ChatGPT на компютъра и отваря входа, ако трябва
 //   node agent.mjs proba        проверка на нова версия преди смяната: всичко тръгва, но нищо не се прави
 import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync, rmSync, copyFileSync, renameSync, realpathSync, createReadStream, createWriteStream, statSync, lstatSync, statfsSync, readdirSync, appendFileSync, chmodSync, truncateSync, constants, openSync, readSync, closeSync } from 'node:fs';
@@ -697,8 +698,25 @@ export function readFeed(src, watch, dir, state, file = FEEDS[src]?.file()) {
 }
 
 /* =====================  постоянната програма  ===================== */
-function findBin(name) {
-  const dirs = (process.env.PATH || '').split(delimiter);
+const widen = (path = '') => {
+  const extra = WIN ? [join(homedir(), '.local', 'bin'), join(process.env.APPDATA || '', 'npm')] : [join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'];
+  process.env.PATH = [...new Set([...path.split(delimiter), ...(process.env.PATH || '').split(delimiter), ...extra])].filter(Boolean).join(delimiter);
+};
+// Приложенията Claude и ChatGPT носят в себе си същите програми. Който има само приложенията, не инсталира нищо друго.
+function appBin(name) {
+  const h = homedir(), up = process.env.APPDATA || join(h, 'AppData', 'Roaming'), lo = process.env.LOCALAPPDATA || join(h, 'AppData', 'Local'), file = name + (WIN ? '.exe' : ''), ls = d => { try { return readdirSync(d); } catch { return []; } };
+  const deep = (d, left) => {   // най-новата версия е първа
+    const f = join(d, file); try { if (statSync(f).isFile()) return f; } catch { /* по-навътре */ } if (!left) return '';
+    for (const x of ls(d).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))) { const r = deep(join(d, x), left - 1); if (r) return r; } return '';
+  };
+  const at = name === 'claude' ? (WIN ? [join(up, 'Claude', 'claude-code'), ...ls(join(lo, 'Packages')).filter(x => /^Claude_/i.test(x)).map(x => join(lo, 'Packages', x, 'LocalCache', 'Roaming', 'Claude', 'claude-code'))] : [join(h, 'Library', 'Application Support', 'Claude', 'claude-code')]).map(d => [d, 5])
+    : WIN ? [[join(lo, 'Programs', 'OpenAI', 'Codex', 'bin'), 0], [join(lo, 'OpenAI', 'Codex', 'bin'), 2], [join(h, '.codex', 'plugins', '.plugin-appserver'), 0]]
+      : [join(h, 'Applications'), '/Applications'].flatMap(a => ['ChatGPT.app/Contents/Resources/codex-cli/bin', 'ChatGPT.app/Contents/Resources', 'Codex.app/Contents/Resources'].map(x => [join(a, x), 0]));
+  for (const [d, left] of at) { const f = deep(d, left); if (f) return [f]; } return null;
+}
+export function findBin(name) {
+  // В WindowsApps стои самото приложение Claude: пуснато оттам, то отваря прозорец, вместо да работи.
+  const dirs = (process.env.PATH || '').split(delimiter).filter(d => !(WIN && /[\\/]Microsoft[\\/]WindowsApps[\\/]?$/i.test(d)));
   for (const d of dirs) for (const ext of WIN ? ['.exe', '.cmd'] : ['']) {
     const f = join(d, name + ext); if (!existsSync(f)) continue;
     if (ext !== '.cmd') return [f];
@@ -706,7 +724,18 @@ function findBin(name) {
     const t = name === 'claude' ? join(d, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe') : join(d, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
     if (existsSync(t)) return t.endsWith('.js') ? [process.execPath, t] : [t];
   }
-  return null;
+  return appBin(name);
+}
+// Входът се прави веднъж от самия компютър: при инсталирането, а после с ~/.jarvis/vhod, както пише и в таблото.
+function enter() {
+  widen(readOr(join(HOME, 'config.json')).path); const ask = (b, a) => spawnSync(b[0], [...b.slice(1), ...a], { encoding: 'utf8', timeout: 30e3, windowsHide: true });
+  for (const [n, name, st, go, none] of [['claude', 'Claude', ['auth', 'status', '--json'], ['auth', 'login'], 'Инсталирай приложението Claude, влез в него и отвори веднъж раздела Code.'], ['codex', 'ChatGPT', ['login', 'status'], ['login'], 'Инсталирай приложението ChatGPT и влез в него.']]) {
+    const b = findBin(n), inside = () => { const r = ask(b, st); if (n === 'codex') return r.status === 0; try { return JSON.parse(r.stdout).loggedIn === true; } catch { return false; } };
+    if (!b) { console.log(`${name}: не го намирам на този компютър. ${none} Jarvis ще го открие сам до минута.`); continue; }
+    if (inside()) { console.log(`${name}: намерен, влязъл е в акаунта.`); continue; }
+    if (!process.stdin.isTTY || !process.stdout.isTTY) { console.log(`${name}: намерен, но не е влязъл в акаунта.`); continue; }
+    console.log(`${name}: намерен. Влез в акаунта в браузъра, който се отваря…`); spawnSync(b[0], [...b.slice(1), ...go], { stdio: 'inherit' }); console.log(inside() ? `${name}: готово, влязъл е.` : `${name}: входът не стана. Опитай пак по-късно, редът за това е в таблото: Още, Компютри.`);
+  }
 }
 // Защо е спряла работата. Текстовете са истинските на Claude Code и Codex. Редът е важен: „context limit“ не е лимитът на абонамента, а „not your usage limit“ е претоварване.
 export function reason(text, err = '', { hit = false, status = 0, resumed = false } = {}) {
@@ -797,8 +826,7 @@ async function proba() {
 function daemon(dry = false) {
   const cfg = read(join(HOME, 'config.json')), work = home(cfg.work || join(homedir(), 'Jarvis')), RUNS = join(HOME, 'runs'), COPIES = join(HOME, 'backups'), LOG = join(HOME, 'jarvis.log'), SELF = readFileSync(ME), ver = shaOf(SELF);
   if (!cfg.url || !cfg.token) throw new Error('config.json е непълен');
-  const extra = WIN ? [join(homedir(), '.local', 'bin'), join(process.env.APPDATA || '', 'npm')] : [join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'];
-  process.env.PATH = [...new Set([...(cfg.path || '').split(delimiter), ...(process.env.PATH || '').split(delimiter), ...extra])].filter(Boolean).join(delimiter);
+  widen(cfg.path);
   const IDLE = Number(process.env.JARVIS_IDLE_MS || 40 * 60e3), tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let lines = 0; const log = s => { const l = `${new Date().toISOString()} ${s}\n`; process.stdout.write(l); try { if (lines++ % 500 === 0 && existsSync(LOG) && statSync(LOG).size > 5e6) renameSync(LOG, LOG + '.old'); appendFileSync(LOG, l); } catch { /* пълен диск */ } };
   const live = new Map(), kids = new Set(); let chats = 0, closing = false, freed = () => {};   // freed: щом нещо приключи, пита веднага за следващото
@@ -922,6 +950,7 @@ function daemon(dry = false) {
     let lastLog = 0; const tell = s => { if (Date.now() - lastLog > 1500 && s) { lastLog = Date.now(); send({ type: 'log', text: cut(s, 300) }); } };
     let args, input = j.prompt, hear; const env = { ...cleanEnv, JARVIS_TASK: j.task };
     if (j.provider === 'claude') {
+      env.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD = '1';   // CLAUDE.md от добавените папки важи и тук, както когато Семир сам работи в тях
       const sys = join(RUNS, j.task + '.md'), set = join(RUNS, j.task + '.settings.json'), mc = join(RUNS, j.task + '.mcp.json'), sid = j.session || randomUUID();
       writeFileSync(sys, j.system, { mode: 0o600 });
       writeFileSync(set, JSON.stringify({ hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: process.execPath, args: [ME, 'hook', f], timeout: 30, onFailure: 'block' }] }] } }), { mode: 0o600 });
@@ -1024,6 +1053,7 @@ function daemon(dry = false) {
   }
   if (dry) return ver;   // пробата спира тук: оттук надолу започва истинската работа
 
+  try { const f = join(HOME, WIN ? 'vhod.cmd' : 'vhod'), t = WIN ? '@"%~dp0node\\node.exe" "%~dp0agent.mjs" vhod\r\n' : `#!/bin/sh\nexec "${process.execPath}" "${ME}" vhod\n`; if (!existsSync(f) || readFileSync(f, 'utf8') !== t) writeFileSync(f, t, { mode: 0o700 }); } catch (e) { log('vhod: ' + e.message); }
   mkdirSync(RUNS, { recursive: true }); try { mkdirSync(work, { recursive: true }); } catch (e) { log(`Папката за работа не се отваря (${work}): ${e.message}`); }
   const bye = () => {
     if (closing) return; closing = true; try { if (readOr(TRIAL).ver === ver) put(TRIAL, { ver, n: 0 }); } catch { /* пълен диск */ }   // спряна е нарочно, не е паднала
@@ -1087,4 +1117,4 @@ function daemon(dry = false) {
   })();
 }
 const [, main, cmd, arg] = process.argv;
-if (main && realpathSync(main) === realpathSync(ME)) { if (cmd === 'mcp') mcp(arg); else if (cmd === 'hook') await hook(arg); else if (cmd === 'proba') await proba(); else { await trial(); daemon(); } }
+if (main && realpathSync(main) === realpathSync(ME)) { if (cmd === 'mcp') mcp(arg); else if (cmd === 'hook') await hook(arg); else if (cmd === 'proba') await proba(); else if (cmd === 'vhod') enter(); else { await trial(); daemon(); } }

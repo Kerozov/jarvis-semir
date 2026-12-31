@@ -229,7 +229,7 @@ async function route(req, res) {
     const b = await body(req), c = codes.get(str(b.code).toUpperCase());
     if (!c || c.exp < Date.now()) { auth.fail(ip); throw new Stop(403, 'Кодът е изтекъл. Вземи нов от таблото.'); }
     codes.delete(str(b.code).toUpperCase());
-    const token = randomBytes(32).toString('base64url'), names = { pro: 'MacBook Pro', win: 'Настолен', air: 'MacBook Air' }, old = db.get('SELECT * FROM devices WHERE kind=? ORDER BY gone,seen DESC', c.kind);
+    const token = randomBytes(32).toString('base64url'), names = { pro: 'MacBook Pro', win: 'Настолен', air: 'Другият лаптоп' }, old = db.get('SELECT * FROM devices WHERE kind=? ORDER BY gone,seen DESC', c.kind);
     // Нова инсталация на същия компютър запазва задачите, чатовете и настройките му, дори да е бил откачен. Спряното от откачането продължава само.
     if (old) { db.update('devices', old.id, { token: sha(token), seen: Date.now(), gone: 0 }); for (const t of db.all("SELECT * FROM tasks WHERE device=? AND status='pause' AND last='Компютърът е откачен'", old.id)) core.resume(t); }
     else db.insert('devices', { id: id(6), name: names[c.kind], kind: c.kind, token: sha(token), seen: Date.now() });
@@ -342,7 +342,8 @@ async function route(req, res) {
     if (p === '/api/pair') {
       const b = await body(req); if (!['pro', 'win', 'air'].includes(b.kind)) throw new Stop(400, 'Избери компютър.');
       const code = randomBytes(5).toString('hex').toUpperCase(); codes.set(code, { kind: b.kind, exp: Date.now() + 20 * 60e3 }); const url = base(req);
-      return send(res, 200, { code, cmd: b.kind === 'win' ? `$env:JARVIS_CODE='${code}'; irm ${url}/agent/install.ps1 | iex` : `curl -fsSL ${url}/agent/install.sh | JARVIS_CODE=${code} bash` });
+      const win = `$env:JARVIS_CODE='${code}'; irm ${url}/agent/install.ps1 | iex`, mac = `curl -fsSL ${url}/agent/install.sh | JARVIS_CODE=${code} bash`;
+      return send(res, 200, { code, win, mac, cmd: b.kind === 'win' ? win : mac });   // за лаптопа екранът пита Windows или Mac е, кодът е един и същ
     }
     if (p === '/api/tts') {
       const e = db.cfg('eleven'), b = await body(req); if (!e) throw new Stop(404, 'Няма глас.');

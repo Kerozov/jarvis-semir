@@ -30,7 +30,7 @@ export const CATALOG = [
 ];
 const MODEL_RE = /^[\w.:\[\]-]{1,60}$/, MODEL_ERR = 'Името на модела може да има само латински букви, цифри, тире и точка.';
 const PROV = ['claude', 'codex'], TIERS = ['light', 'normal', 'strong'], MKEYS = ['brain', ...PROV.flatMap(p => TIERS.map(t => p + '.' + t))];
-const on = n => n === 'Настолен' ? 'Настолния' : n, theN = n => n === 'Настолен' ? 'Настолният' : n;   // „на Настолния“, „Настолният е зает“
+const on = n => ({ 'Настолен': 'Настолния', 'Другият лаптоп': 'Другия лаптоп' })[n] || n, theN = n => n === 'Настолен' ? 'Настолният' : n;   // „на Настолния“, „Настолният е зает“
 const NAME = { claude: 'Claude', codex: 'ChatGPT' }, PROG = { claude: 'Claude Code', codex: 'Codex' }, other = p => p === 'claude' ? 'codex' : 'claude';
 export const DAYS = ['понеделник', 'вторник', 'сряда', 'четвъртък', 'петък', 'събота', 'неделя', 'всеки ден', 'делнични дни'];
 export const NEWER = 'Показана е по-нова версия';

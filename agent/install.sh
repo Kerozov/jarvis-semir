@@ -54,10 +54,8 @@ PLIST
     printf '[Unit]\nDescription=Jarvis\n[Service]\nExecStart=%s %s\nRestart=always\nRestartSec=5\n[Install]\nWantedBy=default.target\n' "$NODE" "$HOME_DIR/agent.mjs" > "$HOME/.config/systemd/user/jarvis.service"
     systemctl --user daemon-reload && systemctl --user enable jarvis.service && systemctl --user restart jarvis.service
   fi
-  local C=0; PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
-  command -v claude >/dev/null || { echo "Внимание: не намирам Claude Code на този компютър."; C=1; }
-  command -v codex >/dev/null || { echo "Внимание: не намирам Codex на този компютър."; C=1; }
-  [ $C = 0 ] || echo "Инсталирай липсващото и влез в акаунта. Jarvis ще го открие сам до минута."
+  # Намира Claude и ChatGPT, и в приложенията, и отваря входа, ако трябва. Скриптът идва през тръба, затова клавиатурата се подава отделно.
+  if [ -t 1 ] && ( : </dev/tty ) 2>/dev/null; then "$NODE" "$HOME_DIR/agent.mjs" vhod </dev/tty || true; else "$NODE" "$HOME_DIR/agent.mjs" vhod </dev/null || true; fi
   echo "Готово. Виж таблото: $URL"
 }
 main

@@ -14,9 +14,10 @@ const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 const size = b => b < 1e6 ? 'под 1 MB' : b < GB ? `${Math.round(b / 1e6)} MB` : `${b < 10 * GB ? String(Math.round(b / 1e8) / 10).replace('.', ',') : Math.round(b / GB)} GB`;
 const rest = b => `${size(b) === '1 GB' ? 'остава' : 'остават'} ${size(b)}`;
 const ago = ms => ms < HOUR ? many(Math.max(1, Math.round(ms / MIN)), 'минута', 'минути') : ms < 2 * DAY ? many(Math.round(ms / HOUR), 'час', 'часа') : many(Math.round(ms / DAY), 'ден', 'дни');
-const who = d => d.name === 'Настолен' ? 'Настолният' : d.name, on = d => d.name === 'Настолен' ? 'Настолния' : d.name;
+const who = d => d.name === 'Настолен' ? 'Настолният' : d.name, on = d => ({ 'Настолен': 'Настолния', 'Другият лаптоп': 'Другия лаптоп' })[d.name] || d.name;
 const APP = { claude: 'Claude', codex: 'ChatGPT' };
-const how = (p, d) => `Отвори ${d.kind === 'win' ? 'PowerShell' : 'Terminal'} там, напиши ${p === 'claude' ? 'claude auth login' : 'codex login'} и влез.`;
+const isWin = d => { const os = J(d.info).os; return os ? String(os).startsWith('win') : d.kind === 'win'; };   // лаптопът може да е и Windows, и Mac
+const how = (p, d) => `Отвори ${isWin(d) ? 'PowerShell' : 'Terminal'} там, напиши ${isWin(d) ? '& "$HOME\\.jarvis\\vhod.cmd"' : '~/.jarvis/vhod'} и влез.`;
 
 export function makeHealth(db, core, { data, upd, backup, tele, notify, changed }) {
   const ver = sha(readFileSync(join(HERE, '..', 'agent', 'agent.mjs'))).slice(0, 16), ask = new Map();   // ask: кой компютър през колко време да бъде питан пак за входа си
@@ -62,7 +63,7 @@ export function makeHealth(db, core, { data, upd, backup, tele, notify, changed 
     for (const [src, f] of Object.entries(db.cfg('feeds', {}))) {
       const d = ds.find(d => d.id === f.dev); if (!d || !SRC[src] || !core.online(d) || !db.get('SELECT 1 FROM chats WHERE src=? AND watch=1', src)) continue;
       const name = src === 'win' ? 'Известията от Windows' : SRC[src];
-      put('feed:' + src, (f.err || now - Math.max(f.seen || 0, f.at || 0) > 30 * MIN) && { st: 1, level: 1, act: { a: 'feed', v: src }, back: src === 'win' ? 'известията от Windows' : `четенето на ${name}`, t: `${name} не се ${src === 'win' ? 'четат' : 'чете'} на ${on(d)}.`, d: f.err === 'NOACCESS' ? 'Компютърът иска разрешение. Стъпките са в Още, Чатове.' : f.err === 'ENC' ? 'Тази версия на Viber шифрова историята си. Включи „Известия на Настолния“ от Още, Чатове.' : 'Рестартирай този компютър. Ако и после не тръгне, пиши на Zevs.' });
+      put('feed:' + src, (f.err || now - Math.max(f.seen || 0, f.at || 0) > 30 * MIN) && { st: 1, level: 1, act: { a: 'feed', v: src }, back: src === 'win' ? 'известията от Windows' : `четенето на ${name}`, t: `${name} не се ${src === 'win' ? 'четат' : 'чете'} на ${on(d)}.`, d: f.err === 'NOACCESS' ? 'Компютърът иска разрешение. Стъпките са в Още, Чатове.' : f.err === 'ENC' ? 'Тази версия на Viber шифрова историята си. Включи „Известия от Windows“ от Още, Чатове.' : 'Рестартирай този компютър. Ако и после не тръгне, пиши на Zevs.' });
     }
     return m;
   }
@@ -184,7 +185,7 @@ export function makeHealth(db, core, { data, upd, backup, tele, notify, changed 
       `База: ${size(bytes())}. Свободно: ${sp.total ? `${size(sp.free)} от ${size(sp.total)}` : 'неизвестно'}`,
       `Копие: ${date(b.last)}, ${b.ok ? 'наред' : 'проблем'}`,
       `Telegram: ${pick({ '': 'не е свързан', pair: 'чака код', on: 'свързан', err: 'грешка' }, tele.view().s)}${/\b[45]\d\d\b/.exec(tele.view().err)?.[0].replace(/^/, ' ') || ''}`,
-      ...core.devices().map((d, n) => { const i = J(d.info); return `Компютър ${n + 1} (${d.kind === 'win' ? 'Windows' : 'Mac'}): ${core.online(d) ? 'на линия' : d.seen ? `изключен от ${ago(now - num(d.seen))}` : 'не се е обаждал'}, Claude ${v(i.claude)} (${inn(i.login?.claude)}), Codex ${v(i.codex)} (${inn(i.login?.codex)}), свободни ${typeof i.free === 'number' ? size(i.free * GB) : '?'}, копие ${date(i.have)}${i.bad === ver ? ', отказа новата версия' : ''}`; }),
+      ...core.devices().map((d, n) => { const i = J(d.info); return `Компютър ${n + 1} (${isWin(d) ? 'Windows' : 'Mac'}): ${core.online(d) ? 'на линия' : d.seen ? `изключен от ${ago(now - num(d.seen))}` : 'не се е обаждал'}, Claude ${v(i.claude)} (${inn(i.login?.claude)}), Codex ${v(i.codex)} (${inn(i.login?.codex)}), свободни ${typeof i.free === 'number' ? size(i.free * GB) : '?'}, копие ${date(i.have)}${i.bad === ver ? ', отказа новата версия' : ''}`; }),
       `Задачи: вървят ${st('run')}, на опашка ${st('queue')}, чакат решение ${st('wait')}, на пауза ${st('pause')}, спрели ${st('error')}${db.cfg('hold') === true ? ', всичко е спряно' : ''}`,
       `За 24 часа: готови ${count("SELECT count(*) c FROM tasks WHERE status='done' AND finished>?", now - DAY)}${bad.length ? `, спрели: ${bad.join(', ')}` : ''}`,
       `Внимание: ${open.join(', ') || 'няма'}`,

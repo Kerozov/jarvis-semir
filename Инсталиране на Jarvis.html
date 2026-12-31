@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Инсталиране на Jarvis</title>
+<style>
+:root{--bg:#f6f5fa;--card:#fff;--ink:#1d1830;--mut:#625b78;--line:#e2deee;--acc:#5b3fd6;--accink:#fff;--code:#191430;--codeink:#ece8ff;--win:#b98a00;--mac:#2f62d9;--srv:#5b3fd6;--ok:#1b7f4d;--no:#a33a3a;--tip:#fff6dc;--tipl:#eed590}
+@media (prefers-color-scheme:dark){:root{--bg:#0f0b1c;--card:#191430;--ink:#f0edfb;--mut:#aaa2c4;--line:#2d2650;--acc:#a48cff;--accink:#140e2a;--code:#0a0716;--codeink:#e6e0ff;--win:#ffd23f;--mac:#7aa2ff;--srv:#a48cff;--ok:#6fdc9f;--no:#ff9b9b;--tip:#2b2412;--tipl:#5c4c1c}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:36px 18px 80px}
+h1{font-size:clamp(30px,6vw,42px);line-height:1.12;margin:0 0 12px;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:25px;line-height:1.2;margin:0;letter-spacing:-.01em}
+h3{font-size:18px;margin:26px 0 8px}
+p{margin:0 0 12px}
+a{color:var(--acc)}
+.lead{font-size:19px;color:var(--mut);max-width:60ch}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 0}
+nav a{text-decoration:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:9px 15px;font-size:15px}
+section{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px 22px;margin-top:22px;scroll-margin-top:14px}
+.top{display:flex;align-items:center;gap:13px;margin-bottom:12px}
+.num{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-weight:700;color:var(--card);background:var(--c,var(--acc))}
+.who{color:var(--mut);font-size:15px;margin:2px 0 0}
+ol.st{list-style:none;counter-reset:s;margin:16px 0 0;padding:0}
+ol.st>li{counter-increment:s;position:relative;padding:0 0 20px 40px}
+ol.st>li:last-child{padding-bottom:0}
+ol.st>li::before{content:counter(s);position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:50%;border:2px solid var(--c,var(--acc));font-size:14px;font-weight:700;display:grid;place-items:center}
+ol.st>li:not(:last-child)::after{content:"";position:absolute;left:12px;top:33px;bottom:5px;width:2px;background:var(--line)}
+.cmd{display:flex;gap:10px;align-items:stretch;background:var(--code);border-radius:12px;padding:8px 8px 8px 14px;margin:9px 0 4px}
+.cmd code{flex:1;min-width:0;color:var(--codeink);font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;align-self:center;padding:5px 0}
+.cmd button{flex:none;align-self:center;border:0;border-radius:9px;background:#a48cff;color:#140e2a;font:600 15px/1 inherit;font-family:inherit;min-height:44px;padding:0 15px;cursor:pointer}
+.cmd button:focus-visible,nav a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.mut{color:var(--mut);font-size:15px}
+.tip{background:var(--tip);border:1px solid var(--tipl);border-radius:12px;padding:12px 15px;margin:14px 0 0;font-size:16px}
+.tip p:last-child{margin:0}
+.f{display:grid;gap:12px;grid-template-columns:1fr 1fr;margin:16px 0 4px}
+.f label{display:grid;gap:5px;font-weight:600;font-size:15px}
+.f input{font:16px/1.3 inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;width:100%;min-width:0}
+.ck{display:grid;gap:14px;margin-top:16px}
+.ck label{display:flex;gap:13px;align-items:flex-start;cursor:pointer}
+.ck input{flex:none;width:24px;height:24px;margin:2px 0 0;accent-color:var(--acc)}
+.ck b{display:block}.ck b.i{display:inline}
+details{border-top:1px solid var(--line);margin-top:18px;padding-top:6px}
+summary{cursor:pointer;font-weight:600;color:var(--acc);min-height:44px;display:flex;align-items:center}
+summary::before{content:"+";font-size:22px;width:24px}details[open] summary::before{content:"\2212"}
+ul{margin:8px 0 0;padding-left:21px}
+li{margin-bottom:7px}
+.how{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:10px;align-items:center;margin:18px 0}
+.how div{border:1px solid var(--line);border-radius:13px;padding:14px;background:var(--bg);font-size:15px;line-height:1.4;height:100%}
+.how b{display:block;font-size:16px;margin-bottom:4px}
+.how i{font-style:normal;color:var(--mut);font-size:22px;text-align:center}
+dl{margin:12px 0 0}
+dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:4px 18px;padding:12px 0;border-top:1px solid var(--line)}
+dt{font-weight:600}
+dd{margin:0;color:var(--mut)}
+.y{color:var(--ok);font-weight:600}.n{color:var(--no);font-weight:600}
+@media (max-width:640px){body{font-size:16px}section{padding:20px 16px}.f,.how,dl>div{grid-template-columns:1fr}.how i{transform:rotate(90deg);line-height:1}.cmd{flex-direction:column;padding:12px}.cmd button{align-self:stretch}ol.st>li{padding-left:37px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Инсталиране на Jarvis</h1>
+<p class="lead">Отвори този файл на Mac-а на Семир. Оттам се пускат сървърът и първият компютър. Другите два Семир ги добавя сам, с по една команда. Всичко се копира с бутон.</p>
+<nav aria-label="Стъпки">
+<a href="#pred">Преди това</a><a href="#s1">1. Сървър</a><a href="#s2">2. Вход</a><a href="#s3">3. Mac-ът</a><a href="#s4">4. Другите два</a><a href="#s5">5. Проба</a><a href="#s6">Нови версии</a><a href="#s7">По желание</a><a href="#kak">Как работи</a><a href="#ima">Има ли всичко</a><a href="#pomosht">Ако нещо не стане</a>
+</nav>
+
+<section id="pred">
+<h2>Преди това</h2>
+<div class="ck">
+<label><input type="checkbox" id="c1"><span><b>Сървърът на Семир</b>Празен, с Ubuntu 24.04. Трябват IP адресът и паролата за root. При Hetzner адресът е в <a href="https://console.hetzner.cloud" target="_blank" rel="noopener">console.hetzner.cloud</a>, проекта, Servers.</span></label>
+<label><input type="checkbox" id="c2"><span><b>Телефонът на Семир</b>С Google Authenticator или с Passwords на iPhone, за кодовете при вход.</span></label>
+<label><input type="checkbox" id="c3"><span><b>Claude и ChatGPT на Mac-а</b>Приложенията са сложени и са влезли в акаунта на Семир. В Claude отвори веднъж раздела <b class="i">Code</b> и изчакай да се зареди.</span></label>
+<label><input type="checkbox" id="c4"><span><b>Ключът от GitHub</b>Прави го Zevs, веднъж. С него сървърът сваля Jarvis, а после и новите версии.</span></label>
+</div>
+<details>
+<summary>Как се прави ключът</summary>
+<ol class="st">
+<li>Zevs отваря <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">страницата за нов ключ в GitHub</a> на своя Mac.</li>
+<li>Попълва:
+<ul>
+<li><b>Resource owner</b>: Kerozov</li>
+<li><b>Expiration</b>: възможно най-дългият срок</li>
+<li><b>Repository access</b>: Only select repositories, само <b>jarvis-semir</b></li>
+<li><b>Permissions</b>: Contents, Read-only. Нищо друго.</li>
+</ul></li>
+<li>Натиска <b>Generate token</b> и копира ключа. Започва с <b>github_pat_</b> и се показва само веднъж.</li>
+<li>Прехвърля го на Mac-а на Семир с AirDrop, не по мейл.</li>
+</ol>
+</details>
+</section>
+
+<section id="s1" style="--c:var(--srv)">
+<div class="top"><span class="num">1</span><div><h2>Сървърът</h2><p class="who">От Mac-а на Семир, само веднъж. Около три минути</p></div></div>
+<p>Попълни адреса и командата долу става готова.</p>
+<div class="f">
+<label>IP адрес на сървъра<input id="ip" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="например 1.2.3.4"></label>
+<label>Домейн, ако има<input id="dom" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="може да остане празно"></label>
+</div>
+<p class="mut">Без домейн Jarvis си прави безплатен адрес. С домейн първо сложи A запис към адреса на сървъра.</p>
+<ol class="st">
+<li>Отвори <b>Terminal</b>: Cmd + интервал, напиши Terminal, Enter.</li>
+<li>Постави това и натисни Enter:
+<div class="cmd"><code data-ip>ssh -t root@{IP} 'read -rsp "Ключ от GitHub: " K; echo; D=$(mktemp -d); printf "Authorization: Bearer %s" "$K" | curl -fsSL -H @- https://api.github.com/repos/Kerozov/jarvis-semir/tarball/gotovo | tar xz --strip-components 1 -C "$D"; if [ -f "$D/install-server.sh" ]; then UPDATE_KEY="$K" bash "$D/install-server.sh"{DOM}; else echo "Не се свали. Провери ключа и пусни командата пак."; fi'</code></div></li>
+<li>Отговори на въпросите му:
+<ul>
+<li>„Are you sure…“: напиши <b>yes</b>.</li>
+<li>Парола: паролата за root. Не се вижда, докато я пишеш.</li>
+<li>„Ключ от GitHub“: постави ключа. И той не се вижда.</li>
+</ul></li>
+<li>Накрая излизат <b>адресът на таблото</b> и <b>кодът за първото настройване</b>. Остави прозореца отворен за стъпка 2.</li>
+</ol>
+<div class="tip"><p>Нов сървър понякога иска първо да смениш паролата и после прекъсва. Смени я и пусни същата команда пак.</p></div>
+</section>
+
+<section id="s2" style="--c:var(--srv)">
+<div class="top"><span class="num">2</span><div><h2>Първото влизане</h2><p class="who">Прави го Семир, само веднъж</p></div></div>
+<ol class="st">
+<li>Отвори адреса на таблото и въведи кода за настройване.</li>
+<li>Измисли парола с поне 10 знака.</li>
+<li>Сканирай QR кода с телефона и напиши шестте цифри, които се появят.</li>
+<li>Отвори същия адрес и на телефона, влез и избери <b>Споделяне</b>, после <b>Добави към началния екран</b>. Jarvis вече стои там като приложение.</li>
+</ol>
+</section>
+
+<section id="s3" style="--c:var(--mac)">
+<div class="top"><span class="num">3</span><div><h2>Mac-ът на Семир</h2><p class="who">Веднага след входа, на същия компютър</p></div></div>
+<ol class="st">
+<li>В таблото избери <b>Още</b>, <b>Компютри</b> и натисни <b>Свържи</b> до MacBook Pro.</li>
+<li>Натисни <b>Копирай</b>, постави командата в Terminal и натисни Enter.</li>
+<li>Jarvis сам намира Claude и ChatGPT в приложенията. Трябва ли вход, отваря браузъра и влизаш с акаунта на Семир.</li>
+<li>Излезе ли „Готово“, компютърът светва в таблото.</li>
+</ol>
+</section>
+
+<section id="s4" style="--c:var(--win)">
+<div class="top"><span class="num">4</span><div><h2>Другите два компютъра</h2><p class="who">Прави го Семир, по едно и също на всеки</p></div></div>
+<ol class="st">
+<li>Провери приложенията <b>Claude</b> и <b>ChatGPT</b>: сложени са и са влезли в акаунта. В Claude отвори веднъж раздела <b>Code</b> и изчакай да се зареди.</li>
+<li>На същия компютър отвори адреса на таблото в браузъра и влез.</li>
+<li>Избери <b>Още</b>, <b>Компютри</b> и натисни <b>Свържи</b> до „Настолен“ или до „Другият лаптоп“. За лаптопа избери <b>Windows</b> или <b>Mac</b>.</li>
+<li>На Windows натисни <b>Start</b>, напиши <b>PowerShell</b> и го отвори. Не трябват администраторски права. На Mac отвори <b>Terminal</b>.</li>
+<li>Копирай командата от таблото, постави я и натисни Enter. Чакаш „Готово“.</li>
+</ol>
+</section>
+
+<section id="s5">
+<div class="top"><span class="num">5</span><div><h2>Проба</h2><p class="who">За да си сигурен, че всичко е свързано</p></div></div>
+<ol class="st">
+<li>Отвори <b>Още</b>, <b>Компютри</b>. На всеки свързан компютър трябва да пише <b>На линия</b>, а под него <b>Claude Code и Codex</b>.</li>
+<li>Отвори <b>Още</b>, натисни реда <b>Всичко е наред</b> и после <b>Провери всичко</b>.</li>
+<li>Напиши на Jarvis:
+<div class="cmd"><code>Направи кратък тестов текст за измислен клиент и ми го покажи за одобрение</code></div>
+Виждаш стъпките, а накрая карта с бутон <b>Одобри</b>.</li>
+</ol>
+<p class="tip">Компютрите трябва да са включени. След рестарт Jarvis тръгва сам, щом някой влезе в компютъра. MacBook със затворен капак заспива и задачите му чакат.</p>
+</section>
+
+<section id="s6">
+<h2>Нови версии</h2>
+<p style="margin-top:12px">Ключът от стъпка 1 вече е записан. Излезе ли нова версия, в таблото се появява бутон <b>Инсталирай най-новата версия</b>. Натискаш го веднъж и компютрите се обновяват сами след това. Ако новата версия не тръгне, Jarvis сам връща старата.</p>
+<p class="mut">Изтече ли ключът, новият се слага от Още, Версия.</p>
+</section>
+
+<section id="s7">
+<h2>По желание</h2><p class="who">Jarvis работи и без тях. Добавят се, когато потрябват</p>
+<dl>
+<div><dt>Telegram</dt><dd>Още, Настройки, Telegram. Екранът те води: правиш бот в BotFather и поставяш кода му.</dd></div>
+<div><dt>WhatsApp</dt><dd>Още, Чатове, WhatsApp. Чете се от приложението на Mac. Веднъж се дава достъп до целия диск, стъпките са на същия екран.</dd></div>
+<div><dt>Viber</dt><dd>Още, Чатове, Viber. Новите версии на Viber заключват историята си. Тогава таблото го казва и остават известията от Windows.</dd></div>
+<div><dt>Папки за работа</dt><dd>Още, Компютри, избери компютъра. Добави папките, в които ботовете може да пишат, например тази на командния център. Сложи я и на трите. Има ли в нея файл CLAUDE.md, Claude го чете.</dd></div>
+<div><dt>Чернови в Meta</dt><dd>Още, Компютри, избери компютъра, Браузър: Включен. Само на един компютър, с <a href="https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn" target="_blank" rel="noopener">разширението Claude</a> в Chrome.</dd></div>
+</dl>
+</section>
+
+<section id="kak">
+<h2>Как работи</h2>
+<div class="how">
+<div><b>Телефон или компютър</b>Семир пише на Jarvis и одобрява.</div><i aria-hidden="true">→</i>
+<div><b>Таблото на сървъра</b>Пази задачите, клиентите и паметта. Избира кой компютър да работи.</div><i aria-hidden="true">←</i>
+<div><b>Трите компютъра</b>Взимат задачи и ги вършат с Claude и ChatGPT на Семир.</div>
+</div>
+<ul>
+<li>На всеки компютър върви малка програма. Тя сама се обажда на таблото, затова в рутера не се настройва нищо.</li>
+<li>Трите работят едновременно, всеки по своя задача. Ако един е зает, задачата отива на друг, който може същото.</li>
+<li>Няма отделно плащане за изкуствен интелект. Ползват се абонаментите на Семир. Свърши ли лимитът, задачите чакат и продължават сами.</li>
+<li>Публикуване, бюджети, плащания и изпращане чакат „да“ от Семир. Изключение е браузърът: там това е инструкция към Claude, а не заключена врата. Затова в началото е изключен.</li>
+</ul>
+</section>
+
+<section id="ima">
+<h2>Има ли всичко</h2>
+<dl>
+<div><dt>Настройки</dt><dd><span class="y">Има.</span> Още, Настройки: светъл или тъмен вид, Telegram, глас, сутрешно и вечерно обобщение.</dd></div>
+<div><dt>Бутон за обновяване</dt><dd><span class="y">Има.</span> Още, Версия. Там е и бутонът за връщане на предишната версия.</dd></div>
+<div><dt>Свързване на компютрите</dt><dd><span class="y">Има.</span> Още, Компютри, Свържи.</dd></div>
+<div><dt>Истинският Claude на Семир</dt><dd><span class="y">Да.</span> Работи с неговия абонамент, настройки, умения и връзки, и с указанията (CLAUDE.md) в добавените папки.</dd></div>
+<div><dt>Проектите и паметта от чата в Claude</dt><dd><span class="n">Не.</span> Те стоят в приложението и Jarvis няма достъп до тях. Важното се слага в папка на компютъра или в Още, Памет.</dd></div>
+<div><dt>Различна задача на всеки компютър</dt><dd><span class="y">Има.</span> Трите работят едновременно. „Направи това на Настолния“ също важи.</dd></div>
+<div><dt>Ръце в приложенията</dt><dd><span class="n">Още няма.</span> Jarvis отваря приложения и файлове, но не щрака и не пише в тях.</dd></div>
+<div><dt>Избор на модел</dt><dd><span class="y">Има.</span> Таб Модели, за всеки бот и за всяка задача.</dd></div>
+<div><dt>Автоматизации</dt><dd><span class="y">Има.</span> Таб Автоматизации. Седем са готови и се включват с един бутон.</dd></div>
+<div><dt>Клиенти, файлове, памет, правила</dt><dd><span class="y">Има.</span> Всичко е в Още.</dd></div>
+<div><dt>Проверка дали нещо е спряло</dt><dd><span class="y">Има.</span> Още, Състояние. Казва какво не е наред и какво да се направи.</dd></div>
+<div><dt>Резервно копие</dt><dd><span class="y">Има.</span> Всяка нощ, на сървъра и на компютрите. Пази таблото, не самите компютри.</dd></div>
+<div><dt>Пращане на съобщения без Семир</dt><dd><span class="n">Няма.</span> Jarvis подготвя отговора, Семир го праща.</dd></div>
+<div><dt>Прехвърляне на старите разговори от Grok</dt><dd><span class="n">Няма.</span> Ролите на ботовете са въведени, разговорите не.</dd></div>
+</dl>
+</section>
+
+<section id="pomosht">
+<h2>Ако нещо не стане</h2>
+<dl>
+<div><dt>„Портове 80 и 443 вече се ползват“</dt><dd>На сървъра има друг сайт. Трябва сървър само за Jarvis.</dd></div>
+<div><dt>Адресът на таблото не се отваря</dt><dd>Виж дали домейнът сочи към сървъра и дали портове 80 и 443 са отворени при доставчика. Оправят ли се, таблото тръгва само.</dd></div>
+<div><dt>„Кодът е изтекъл“</dt><dd>Кодът за свързване важи 20 минути и само веднъж. Натисни пак Свържи и вземи нов.</dd></div>
+<div><dt>„Този код вече е използван“</dt><dd>Шестте цифри от телефона важат за едно влизане. Изчакай следващите, до 30 секунди.</dd></div>
+<div><dt>„Permission denied“ при сървъра</dt><dd>Паролата за root не е тази. При Hetzner: сървъра, Rescue, Reset root password.</dd></div>
+<div><dt>„Не се свали. Провери ключа“</dt><dd>Ключът не е копиран цял или няма достъп до jarvis-semir. Направи нов и пусни командата пак.</dd></div>
+<div><dt>Пише „Няма Claude Code и Codex“</dt><dd>Отвори приложението Claude, раздел Code, и изчакай да се зареди. Провери и дали ChatGPT е сложен. Jarvis гледа пак всяка минута. Ако не помогне, командите са долу.</dd></div>
+<div><dt>Пише, че Claude или ChatGPT е излязъл от акаунта си</dt><dd>На същия компютър пусни:
+<div class="cmd"><code>~/.jarvis/vhod</code></div><span class="mut">на Mac, а на Windows:</span>
+<div class="cmd"><code>& "$HOME\.jarvis\vhod.cmd"</code></div></dd></div>
+<div><dt>Компютърът не светва</dt><dd>Включен ли е и има ли интернет? Ако да, прати на Zevs файла jarvis.log от папка .jarvis в личната папка на компютъра.</dd></div>
+<div><dt>Нещо друго</dt><dd>Още, Състояние, Копирай за Zevs. Копира техническите подробности, без клиенти, съобщения и пароли.</dd></div>
+</dl>
+<details>
+<summary>Jarvis не намира Claude или ChatGPT в приложенията</summary>
+<p>Тогава се слагат отделно. Акаунтите и абонаментите са същите. После пусни пак командата от таблото.</p>
+<p><b>Mac, в Terminal:</b></p>
+<div class="cmd"><code>curl -fsSL https://claude.ai/install.sh | bash</code></div>
+<div class="cmd"><code>curl -fsSL https://chatgpt.com/codex/install.sh | sh</code></div>
+<p style="margin-top:14px"><b>Windows, в PowerShell:</b></p>
+<div class="cmd"><code>irm https://claude.ai/install.ps1 | iex</code></div>
+<div class="cmd"><code>irm https://chatgpt.com/codex/install.ps1 | iex</code></div>
+<p class="mut">Пита ли „Start Codex now?“, натисни само Enter.</p>
+</details>
+</section>
+</main>
+<script>
+const ip = document.getElementById('ip'), dom = document.getElementById('dom'), clean = s => s.trim().replace(/^[a-z]+:\/\//i, '').replace(/\/.*$/, '').replace(/[^\w.:-]/g, '');
+document.querySelectorAll('code[data-ip]').forEach(c => { c.dataset.ip = c.textContent; });
+function fill() { const i = clean(ip.value), d = clean(dom.value); document.querySelectorAll('code[data-ip]').forEach(c => { c.textContent = c.dataset.ip.replace('{IP}', i || 'АДРЕС').replace('{DOM}', d ? ' ' + d : ''); }); }
+for (const e of [ip, dom, ...document.querySelectorAll('.ck input')]) {   // остава и след презареждане
+  const k = 'jarvis-' + e.id, box = e.type === 'checkbox'; try { const v = localStorage.getItem(k); if (v) box ? e.checked = v === '1' : e.value = v; } catch { /* без памет */ }
+  e.addEventListener('input', () => { try { localStorage.setItem(k, box ? (e.checked ? '1' : '') : e.value); } catch { /* без памет */ } });
+}
+ip.addEventListener('input', fill); dom.addEventListener('input', fill); fill();
+// Отворен от диска файл невинаги има достъп до клипборда, затова има и стария начин.
+async function copy(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch { /* следва старият начин */ }
+  const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0'; document.body.append(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* остава маркирането на ръка */ } a.remove(); return ok;
+}
+document.querySelectorAll('.cmd').forEach(b => {
+  const c = b.querySelector('code'), k = document.createElement('button'); k.type = 'button'; k.textContent = 'Копирай'; k.setAttribute('aria-live', 'polite'); b.append(k);
+  const say = t => { k.textContent = t; clearTimeout(k.t); k.t = setTimeout(() => { k.textContent = 'Копирай'; }, 2000); };
+  k.addEventListener('click', async () => {
+    if (c.dataset.ip && !clean(ip.value)) { say('Първо адреса'); ip.focus(); ip.scrollIntoView({ block: 'center' }); return; }
+    if (await copy(c.textContent)) say('Копирано'); else { getSelection().selectAllChildren(c); say('Маркирано'); }
+  });
+});
+</script>
+</body>
+</html>

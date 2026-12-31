@@ -48,8 +48,8 @@
     [IO.File]::WriteAllText($run, "Set-Location `$PSScriptRoot`r`nwhile (`$true) { & `"`$PSScriptRoot\node\node.exe`" `"`$PSScriptRoot\agent.mjs`" *> `$null; Start-Sleep 5 }`r`n", $utf8)
     Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Jarvis' -Value "powershell.exe $psArgs"
     & $start
-    $env:PATH += ";$env:USERPROFILE\.local\bin;$env:APPDATA\npm"
-    foreach ($c in 'claude', 'codex') { if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { Write-Host "Внимание: не намирам $c на този компютър. Инсталирай го и влез в акаунта. Jarvis ще го открие сам до минута." } }
+    # Намира Claude и ChatGPT, и в приложенията, и отваря входа, ако трябва.
+    try { & $node $agent vhod } catch { Write-Host "Входът не стана: $($_.Exception.Message)" }
     Write-Host "Готово. Виж таблото: $url"
   } catch {
     Write-Host "Не стана: $($_.Exception.Message)" -ForegroundColor Red
