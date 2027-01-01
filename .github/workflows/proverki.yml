@@ -27,6 +27,14 @@ jobs:
         run: |
           npm install -g --no-audit --no-fund @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
           npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright-core@1.63.0
+      # Без този профил Ubuntu 24.04 спира пясъчника на Codex и никоя негова команда не се изпълнява. Така го иска и ръководството му. При Семир Codex върви само на Mac и Windows.
+      - name: Пясъчникът на Codex
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap apparmor-profiles
+          sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap-userns-restrict
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+          CODEX_HOME="$(mktemp -d)" codex sandbox -- true || { echo "::error::Пясъчникът на Codex не тръгва, затова и test/e2e.mjs няма да мине."; exit 1; }
       - run: PW="$RUNNER_TEMP/pw" node test/vsichki.mjs
   windows:
     runs-on: windows-latest
