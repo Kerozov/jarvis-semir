@@ -169,6 +169,7 @@ function mapH() {
 /* линиите се смятат от истинските места на картите */
 function wires(){const m=$('#view .map');if(!m||U.tab!=='work')return;const o=m.getBoundingClientRect(),b=$('.boss',m).getBoundingClientRect(),g=[...m.querySelectorAll('section.grp')],q=g.map(e=>e.getBoundingClientRect()),wide=innerWidth>=760;
  const s=$('.wires',m),h=q.map((r,i)=>{const d=wide?(()=>{const x=b.left+b.width/2-o.left,y=b.bottom-o.top,X=r.left+r.width/2-o.left,Y=r.top-o.top,h=(q[0].top-b.bottom)/2;return `M${x} ${y}C${x} ${y+h} ${X} ${q[0].top-o.top-h} ${X} ${q[0].top-o.top}V${Y}`})():(()=>{const x=8,y=b.top+b.height/2-o.top,X=r.left-o.left,Y=r.top+30-o.top;return `M${b.left-o.left} ${y}H${x+14}Q${x} ${y} ${x} ${y+14}V${Y-12}Q${x} ${Y} ${X} ${Y}`})();return `<path d="${d}"/>${g[i].classList.contains('run')?`<path class="flow" d="${d}"/>`:''}`}).join('');if(s.h!==h)s.innerHTML=s.h=h}   // не през put(): там линиите стават обикновен HTML и не се рисуват
+const projN = i => (i = i && S.projects.list.find(p => p.id === i)) ? `проект ${i.n}` : '';
 const taskLi = t => `<button class="li" data-a="task" data-v="${t.id}"><div>${esc(t.t)}<span>${esc([t.c, t.s === 'done' ? ag(t.a).n : stT[t.s]].filter(Boolean).join(', '))}</span></div>${ic('r')}</button>`;
 const machH = () => K.map(k => {
   const m = byKind(k), all = S.tasks.filter(t => m && t.m === m.id && t.s !== 'done'), [t, ...rr] = all.filter(t => t.s === 'run'), q = [...rr, ...all.filter(t => t.s !== 'run')];
@@ -452,7 +453,7 @@ const SH = {
     const over = /queue|pause|error/.test(t.s) && !w && !t.sf && gated(t) && !S.limits.gates.some(g => g.p === o && !g.scope) && (!dev(t.m) || dev(t.m)[o]), pcs = K.filter(byKind), gone = !dev(t.m), mv = gone ? /queue|pause|error/.test(t.s) && pcs.length : /queue|pause/.test(t.s) && !t.moved && pcs.length > 1;   // откачен ли е нейният компютър, местим и започнатата
     const acts = { done: st ? [B('change', 'Искам промяна', 'y'), B('redo', 'Пусни я пак')] : [], off: [B('resume', 'Върни я', 'y')], wait: w ? [`<button class="b y" data-a="show" data-v="${w.id}">Виж решението</button>`] : [], run: [B('change', 'Искам промяна'), B('pause', 'Пауза')], queue: [B('change', 'Искам промяна'), B('pause', 'Пауза')], pause: [B('resume', 'Продължи', 'y'), B('change', 'Искам промяна')], error: [B('resume', 'Опитай пак', 'y'), B('change', 'Искам промяна')] }[t.s] || [];
     if (over) acts.unshift(B('over', `Дай я на ${L[o]}`, 'y'));
-    return `${hd(esc(t.t), esc([t.c, ag(t.a).n, au && au.steps.length > 1 && `стъпка ${t.step + 1} от ${au.steps.length} на „${au.n}“`].filter(Boolean).join(', ')))}${statusH(t)}
+    return `${hd(esc(t.t), esc([t.c, projN(t.pj), ag(t.a).n, au && au.steps.length > 1 && `стъпка ${t.step + 1} от ${au.steps.length} на „${au.n}“`].filter(Boolean).join(', ')))}${statusH(t)}
  ${acts.length ? `<div class="acts2">${acts.join('')}</div>` : ''}
  ${t.sum ? `<section class="gr"><div class="sh2"><h3 class="cap">Резултат</h3><button class="undo" data-a="copysum" data-v="${t.id}">Копирай</button></div><div class="quote">${fold('s' + t.id, t.sf ? inline(t.sum) : md(t.sum))}</div></section>` : ''}
  ${c?.files?.length ? `<section class="gr"><h3 class="cap">Файлове</h3>${versH(c.files, t.id)}</section>` : ''}
@@ -589,6 +590,7 @@ for (const k of ['dragover', 'drop']) document.addEventListener(k, e => {
 // Клавиатурата на iPhone покрива страницата, вместо да я смали. Затова височината се смята по видимото.
 const vv = window.visualViewport, fit = () => { const kbd = vv.scale > 1.05 ? 0 : innerHeight - vv.height, on = kbd > 120, r = document.documentElement, was = r.classList.contains('kb'), e = !was && atEnd(); r.style.setProperty('--h', on ? vv.height + 'px' : '100dvh'); r.style.setProperty('--kb', on ? kbd + 'px' : '0px'); r.classList.toggle('kb', on); if (on) { scrollTo(0, 0); if (e) down(); } };
 if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', () => document.documentElement.classList.contains('kb') && scrollTo(0, 0)); }
+document.addEventListener('toggle', () => folds(), true);   // дълъг текст в сгънат ред се мери чак когато се отвори
 addEventListener('resize', () => { if (!S) return; wires(); folds(); if (document.activeElement === $('#say')) down(); });
 addEventListener('pagehide', () => { keepDraft(); stash(); }); addEventListener('beforeunload', e => { if (upping() || undone()) e.preventDefault(); });
 try { (JSON.parse(mem('jarvis-forms', undefined, sessionStorage)) || []).forEach((l, i) => l.forEach(([k, v]) => maps()[i].set(k, v))); mem('jarvis-forms', null, sessionStorage); } catch { /* нищо запазено */ }
@@ -614,6 +616,6 @@ async function gate() {
    once2(b, т)     true чак при второто докосване на същия бутон в рамките на 4 секунди.
    Файлове         trayH(ключ) е полето с файлове, files(ключ) са качените им номера, пускането и поставянето работят сами. */
 Object.assign(SH, SH2); Object.assign(act, act2);
-export { S, U, cur, $, $$, esc, ic, I, C, K, KN, L, D, TIERN, TR, api, go$, toast, submit, fail, val, sheet, again, render, go, hd, inp, area, sel, sel2, save, sw, cta, row, head, ph, empty, face, av, jarvis, md, ago, plural, get, ap, dev, kindOf, byKind, isWin, ag, clients, clientS, chatLi, taskLi, taskC, filesH, ferr, W, runs, num, mname, mlabel, tmodel, bmodel, theme, paint, voice, setVoice, copyText, stT, once2, upload, trayH, files };
+export { S, U, cur, $, $$, esc, ic, I, C, K, KN, L, D, TIERN, TR, api, go$, toast, submit, fail, val, sheet, again, render, go, hd, inp, area, sel, sel2, save, sw, cta, row, head, ph, empty, face, av, jarvis, md, ago, plural, get, ap, dev, kindOf, byKind, isWin, ag, clients, clientS, chatLi, taskLi, taskC, filesH, ferr, W, runs, num, mname, mlabel, tmodel, bmodel, theme, paint, voice, setVoice, copyText, stT, once2, upload, trayH, files, more1, fold };
 $('#face').innerHTML = jarvis; document.fonts?.ready.then(() => S && wires()); backDraft(); grow(); if (vv) fit();
 const start = () => api('hello').then(h => { $('#net').hidden = true; h.in ? listen() : gate(); }).catch(() => { $('#net').hidden = false; setTimeout(start, 4000); }); start();

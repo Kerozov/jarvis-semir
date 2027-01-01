@@ -65,6 +65,10 @@ export function openDb(dir) {
   CREATE INDEX IF NOT EXISTS approvals_status ON approvals(status, created);
   CREATE INDEX IF NOT EXISTS files_task ON files(task);
   CREATE INDEX IF NOT EXISTS files_at ON files(at);`);
+  // Проектите от Claude: lost = папката вече я няма на компютъра, gone = Семир го е скрил, info = кратката част за екрана.
+  raw.exec(`CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, src TEXT NOT NULL, device TEXT DEFAULT '', key TEXT NOT NULL, name TEXT NOT NULL, sha TEXT DEFAULT '', at INTEGER DEFAULT 0, n INTEGER DEFAULT 0, info TEXT DEFAULT '{}', data TEXT DEFAULT '{}', lost INTEGER DEFAULT 0, gone INTEGER DEFAULT 0, created INTEGER, seen INTEGER DEFAULT 0);
+  CREATE UNIQUE INDEX IF NOT EXISTS projects_key ON projects(src, device, key);`);
+  add('tasks', [['project', "TEXT DEFAULT ''"]]);
   // SQLite сменя главни с малки само на латиница. lc прави същото и на български. Не влиза в индекси: старата версия я няма.
   raw.function('lc', { deterministic: true }, s => String(s ?? '').toLowerCase());
 

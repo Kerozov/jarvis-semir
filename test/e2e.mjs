@@ -17,6 +17,7 @@ if (!PART) {   // четирите части вървят едновремен�
   process.exit((await Promise.all([run('1'), run('2'), run('3'), run('4')])).some(Boolean) ? 1 : 0);
 }
 const T = mkdtempSync(join(homedir(), '.jarvis-test-')), G = mkdtempSync(join(tmpdir(), 'potok-'));
+const SITE = join(T, 'pro/Работа/sait');   // проект, по който „Семир“ вече е работил в Claude
 const DULGA = 'dulga-' + process.pid;   // Claude Code вече отказва голо sleep, затова дългата работа е отделна програма с име, което се търси
 let pass = 0, bad = 0; const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ok = (c, n, x = '') => { c ? pass++ : bad++; console.log(`${c ? '✓' : '✗ ПРОВАЛ'} ${n}${c ? '' : ' ' + JSON.stringify(x).slice(0, 600)}`); };
@@ -79,6 +80,7 @@ function script(q, who) {
     { calls: [J('step', { number: 1, state: 'done' }), J('step', { number: 2, state: 'done' }), J('ask', { kind: 'reply', title: 'Отговор до Иван', body: 'Здравей, Иване! Страницата е готова утре.' })] }, { text: 'Чакам.' },
     { calls: [J('step', { number: 3, state: 'done' })] }, { calls: [J('finish', { summary: 'Отговорът е готов.' })] }, { text: 'Готово.' }][n] || { text: 'край' }; }
   if (all.includes('ЗАДАЧА: След отговора')) { mode.nextSaw = all; return [{ calls: [J('plan', { steps: ['а', 'б', 'в'] })] }, { calls: [1, 2, 3].map(number => J('step', { number, state: 'done' })) }, { calls: [J('finish', { summary: 'ок' })] }][n] || { text: 'край' }; }
+  if (all.includes('ЗАДАЧА: Менюто')) { mode.projSaw = all; return [{ calls: [J('plan', { steps: ['а', 'б', 'в'] }), { name: 'Write', input: { file_path: join(SITE, 'menu.html'), content: '<nav>' } }] }, { calls: [1, 2, 3].map(number => J('step', { number, state: 'done' })) }, { calls: [J('finish', { summary: 'Менюто е готово.' })] }][n] || { text: 'край' }; }
   if (all.includes('ЗАДАЧА: Мързелива')) return { text: 'Свърших всичко, честно.' };
   return { text: 'ok' };
 }
@@ -131,12 +133,14 @@ const pair = async kind => {
   mkdirSync(join(H, '.codex'), { recursive: true }); mkdirSync(join(H, '.jarvis'), { recursive: true });
   writeFileSync(join(H, '.codex/config.toml'), `model="gpt-5.5"\nmodel_provider="fake"\n[model_providers.fake]\nname="fake"\nbase_url="http://127.0.0.1:${MP}/v1"\nwire_api="responses"\n`);
   writeFileSync(join(H, '.jarvis/config.json'), JSON.stringify({ url: URL_, token: r.token, name: r.name })); writeFileSync(join(H, '.jarvis/agent.mjs'), readFileSync(join(ROOT, 'agent/agent.mjs')));
-  return { H, start() { const p = spawn(process.execPath, [join(H, '.jarvis/agent.mjs')], { env: cleanEnv({ HOME: H, ANTHROPIC_BASE_URL: `http://127.0.0.1:${MP}`, ANTHROPIC_API_KEY: 'sk-test', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', JARVIS_CHAT_MS: 400 }), stdio: 'ignore' }); kids.push(p); return p; } };
+  return { H, start() { const p = spawn(process.execPath, [join(H, '.jarvis/agent.mjs')], { env: cleanEnv({ HOME: H, ANTHROPIC_BASE_URL: `http://127.0.0.1:${MP}`, ANTHROPIC_API_KEY: 'sk-test', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', JARVIS_CHAT_MS: 400, JARVIS_PROJECTS_MS: 1500 }), stdio: 'ignore' }); kids.push(p); return p; } };
 };
-const pro = await pair('pro'); let agent = pro.start();
+const pro = await pair('pro');
+if (PART === '2') for (const [f, t] of [[join(SITE, 'CLAUDE.md'), 'Менюто е синьо, номер 7781.'], [join(SITE, '.claude/rules/ton.md'), 'Без тирета, номер 7782.'], [join(pro.H, '.claude/projects/sait/a.jsonl'), JSON.stringify({ type: 'user', cwd: SITE, message: { content: 'Направи менюто' } })]]) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, t); }
+let agent = pro.start();
 await until(() => S.devices[0]?.on && S.devices[0].claude && S.devices[0].codex, 'компютърът се свързва и намира Claude и Codex');
 
-const none = { title: '', text: '', client: '', bot: '', device: '', provider: '', tier: '', task: '', approval: '', kind: '', day: '', time: '', chat: '', when: '', minutes: '', words: '', options: [] }; let t, w;
+const none = { title: '', text: '', client: '', bot: '', device: '', provider: '', tier: '', task: '', approval: '', kind: '', day: '', time: '', chat: '', when: '', minutes: '', words: '', project: '', options: [] }; let t, w;
 if (PART === '1') {
 /* ---------- разговор ---------- */
 mode.brain = all => { mode.brainSaw = all; return { reply: 'Давам двете задачи.', actions: [{ ...none, type: 'task', title: 'Лендинг за Липа', text: 'Направи страница за ъглов диван.', client: 'Липа Мебели', bot: 'land' }, { ...none, type: 'task', title: 'Визия за Липа', text: 'Направи визия.', client: 'Липа Мебели', bot: 'crea', provider: 'codex' }, { ...none, type: 'remember', text: 'Липа не обичат жълто.', client: 'Липа Мебели' }] }; };
@@ -231,6 +235,9 @@ await end(bad ? 1 : 0);
 
 /* ---------- мързелив модел, лимит, пауза, рестарт ---------- */
 const mk = async (title, x = {}) => { mode.brain = () => ({ reply: 'Добре.', actions: [{ ...none, type: 'task', title, text: 'Направи го.', bot: 'copy', ...x }] }); await api('/api/say', { text: title }); };
+await until(() => S.projects.list.some(p => p.n === 'sait' && p.r === 2), 'проектът от папката сам излиза в таблото с правилата си'); await mk('Менюто', { project: S.projects.list.find(p => p.n === 'sait')?.id });
+await until(() => T_('Менюто')?.s === 'done', 'задачата по проекта завършва', 40e3); const times = x => (mode.projSaw || '').split(x).length - 1; ok(times('номер 7781') === 1 && times('номер 7782') === 1, 'истинският Claude Code зарежда правилата от папката, и то по веднъж', [times('номер 7781'), times('номер 7782')]);
+ok(existsSync(join(SITE, 'menu.html')), 'и пише направо в папката на проекта'); ok(S.projects.list.length === 1, 'папките на самите задачи не стават проекти', S.projects.list);
 await mk('Мързелива'); await until(() => T_('Мързелива')?.s === 'error' && T_('Мързелива').p === 0, 'агент, който само твърди, че е готов, не минава за готов', 40e3);
 await mk('Дълга'); await until(() => T_('Дълга')?.s === 'run' && T_('Дълга').steps.length, 'дълга задача тръгва'); await sleep(1500);
 await api('/api/hold', { on: true }); await until(() => S.hold && T_('Дълга').s === 'queue', '„Спри всичко“ спира работата');

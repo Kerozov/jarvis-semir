@@ -161,6 +161,7 @@ const API = {
   week_save: b => core.edit.weekSave(b), week_run: b => core.edit.weekRun(str(b.id)), mem_save: b => core.edit.memSave(b), rule_save: b => core.edit.ruleSave(b), rule_archive: b => core.edit.ruleArchive(str(b.id)),
   restore: b => core.edit.restore(str(b.k), str(b.id)), bot_save: b => core.edit.botSave(b),
   client_save: b => core.clients.save(b), client_off: b => core.clients.off(str(b.id), b.on), client_fill: b => core.clients.fill(str(b.id)), fix_mute: b => core.lessons.mute(str(b.k), str(b.id)),
+  project_save: b => core.projects.save(b), project_bring: b => core.projects.bring(b), project_hide: b => core.projects.hide(str(b.id), b.on),
   site_add: b => core.watch.add(b), site_set: b => core.watch.set(b), site_off: b => core.watch.off(str(b.id)), site_check: async b => ({ text: await core.watch.check(str(b.id)) }),
   check_all: async () => ({ rows: await health.check() }),
   unlater: b => { db.run("UPDATE approvals SET later=0 WHERE id=? AND status='open'", str(b.id)); changed(); },
@@ -206,7 +207,7 @@ const API = {
 // Какво екранът чете при нужда, а не с всяка промяна.
 const READ = {
   task: q => core.card(q('id')), find: q => core.find.find(q('q')), done: q => core.doneList({ before: q('before'), f: q('f') }), files: q => core.fileList({ before: q('before'), type: q('type') }), msgs: q => core.older(q('before')),
-  archive: q => core.edit.archive(q('k')), client: q => ({ fixes: core.lessons.list(q('id')) }), diag: () => ({ text: health.diag() }),
+  archive: q => core.edit.archive(q('k')), client: q => ({ fixes: core.lessons.list(q('id')) }), project: q => core.projects.one(q('id')), diag: () => ({ text: health.diag() }),
   chat: q => core.flows.history(q('id'), 60), log: q => db.all('SELECT text,at FROM log WHERE task=? ORDER BY id DESC LIMIT 60', q('task')),
 };
 // От компютъра влиза само очакваното и само в очаквания вид. Имейл и организация нямат място тук, дори да ги прати.
@@ -272,6 +273,7 @@ async function route(req, res) {
     }
     if (p === '/agent/event') { core.event(d, b); return send(res, 200, {}); }
     if (p === '/agent/chats') { core.flows.ingest(d, b); return send(res, 200, { feeds: core.flows.wants(d) }); }
+    if (p === '/agent/projects') return send(res, 200, core.projects.ingest(d, b));
     if (p === '/agent/chat') { core.brainDone(d, b); return send(res, 200, {}); }
     throw new Stop(404, 'Няма такова нещо.');
   }

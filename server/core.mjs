@@ -10,6 +10,7 @@ import { makeOnce } from './once.mjs';
 import { days14, localToUtc } from './when.mjs';
 import { makeFind, same, strangers } from './find.mjs';
 import { makeClients } from './clients.mjs';
+import { makeProjects } from './projects.mjs';
 import { makeLessons } from './lessons.mjs';
 import { makeEdit } from './edit.mjs';
 import { makeWatch } from './watch.mjs';
@@ -104,16 +105,16 @@ export function makeCore(db, { changed, notify, tz = 'Europe/Sofia' }) {
       else if (t.session) stay(t, 'Компютърът ѝ е откачен. Свържи го пак от Още, Компютри.');
     }
   }
-  function createTask({ title, brief, client = '', bot: bid, device = '', near = '', provider = '', tier = '', model = '', by = 'Семир', parent = null, chat = '', safe = 0, depth = 0, auto = '', step = 0, files = [], sched = '', picked }) {
-    const b = bot(bid) || bot('strat');
+  function createTask({ title, brief, client = '', bot: bid, device = '', near = '', provider = '', tier = '', model = '', by = 'Семир', parent = null, chat = '', safe = 0, depth = 0, auto = '', step = 0, files = [], sched = '', project = '', picked }) {
+    const b = bot(bid) || bot('strat'), pr = safe ? null : projects.byId(project);
     picked ??= PROV.includes(provider) ? 1 : 0;
     if (safe) provider = 'claude';   // само при него всяко действие минава през пазача с името си
     provider = PROV.includes(provider) ? provider : b.provider;
     // Точният модел на бота важи при неговия ИИ и когато за задачата не е поискано друго ниво.
     model = MODEL_RE.test(model) ? model : provider === b.provider && !TIERS.includes(tier) ? b.model || '' : '';
     tier = TIERS.includes(tier) ? tier : b.tier;
-    const { d, pinned = 0 } = pickDevice({ kind: device, provider, b, near });
-    const t = { id: id(6), title: cut(title, 120) || 'Нова задача', brief: cut(brief || title, 30000), client: cut(clients.name(client), 60), bot: b.id, device: d?.id ?? null, pinned, provider, tier, model, status: 'queue', by, parent, chat, safe: safe ? 1 : 0, depth, auto, step, sched, picked, files: JSON.stringify(keep(given(files))), created: Date.now(), signal: Date.now(), last: d ? 'Чака ред' : 'Чака свързан компютър' };
+    const { d, pinned = 0 } = pickDevice({ kind: (pr && projects.home(pr.id)) || device, provider, b, near });   // проектът се работи там, където е папката му
+    const t = { id: id(6), title: cut(title, 120) || 'Нова задача', brief: cut(brief || title, 30000), client: cut(clients.name(client), 60), bot: b.id, device: d?.id ?? null, pinned, provider, tier, model, status: 'queue', by, parent, chat, safe: safe ? 1 : 0, depth, auto, step, sched, project: pr?.id || '', picked, files: JSON.stringify(keep(given(files))), created: Date.now(), signal: Date.now(), last: d ? 'Чака ред' : 'Чака свързан компютър' };
     db.insert('tasks', t); log(t.id, `Създадена от ${by}`); changed(); return task(t.id);
   }
   // Извън „работи“ в resume стои само това, което агентът още не е чул.
@@ -197,12 +198,13 @@ export function makeCore(db, { changed, notify, tz = 'Europe/Sofia' }) {
     if (t.chat) return { e: 'Това е отговор по чат. Натисни „Подготви отговор“ в самия чат.' };
     const title = outName(t).replace(/ · стъпка \d+$/, ''), brief = t.brief + ((text = cut(text, 8000)) ? '\n\nТОЗИ ПЪТ:\n' + text : ''), moved = t.picked === 2;
     const twin = db.get("SELECT id FROM tasks WHERE title=? AND brief=? AND id<>? AND by='Семир' AND created>?", title, brief, t.id, Date.now() - 10e3); if (twin) return { id: twin.id };
-    return { id: createTask({ title, brief, client: t.client, bot: t.bot, provider: moved ? '' : t.provider, tier: t.tier, model: moved ? '' : t.model, device: t.pinned ? t.device : '', safe: t.safe, files: J(t.files), picked: t.picked === 1 ? 1 : 0 }).id };
+    return { id: createTask({ title, brief, client: t.client, bot: t.bot, provider: moved ? '' : t.provider, tier: t.tier, model: moved ? '' : t.model, device: t.pinned ? t.device : '', safe: t.safe, project: t.project, files: J(t.files), picked: t.picked === 1 ? 1 : 0 }).id };
   }
   function move(t, dev) {
     const d = devices().find(d => d.id === dev || d.kind === dev);
     if (!d) return 'Този компютър не е свързан.';
     if (d.id === t.device) return 'Вече е там.';
+    const near = projects.home(t.project); if (near && near !== d.id) return 'Папката на проекта е само на сегашния компютър, затова задачата може да върви само там.';
     const alone = !devices().some(x => x.id === t.device);   // нейният е откачен: започва наново на избрания
     if ((t.session && !alone) || t.status === 'run') return 'Вече е започнала и файловете ѝ са на другия компютър. Местят се само задачи, които още чакат.';
     if (!LIVE.includes(t.status) && t.status !== 'error') return 'Тази задача вече е приключила.';
@@ -273,7 +275,7 @@ export function makeCore(db, { changed, notify, tz = 'Europe/Sofia' }) {
   const autoOk = (kind, client) => !HARD.includes(kind) && autoRules().find(r => r.kind === kind && (!r.client || same(clients.name(r.client), clients.name(client))));
 
   function systemPrompt(t, d) {
-    const b = bot(t.bot) || bot('strat'), m = b.mgr && db.get('SELECT * FROM managers WHERE id=?', b.mgr), roots = J(d.roots), auto = autoRules();
+    const b = bot(t.bot) || bot('strat'), m = b.mgr && db.get('SELECT * FROM managers WHERE id=?', b.mgr), roots = projects.roots(t, d), auto = autoRules();
     return join(`Ти си „${b.n}“, агент в екипа на Семир Павлов (агенция Funnel Masters). Работиш сам на компютъра ${d.name}. Семир не вижда този разговор, а само това, което пратиш с инструментите jarvis. Говориш и пишеш на български, освен ако задачата иска друг език.
 
 ТВОЯТА РОЛЯ
@@ -299,7 +301,7 @@ ${m ? `\nТВОЯТ МЕНИДЖЪР Е „${m.n}“. Неговите инст�
 hypothesis = хипотеза, creative = криейтив, offer = оферта и идеален клиент, copy = текст, design = дизайн, email = имейл, reply = отговор към клиент, plan = план, other = друго. Питай и когато задачата е неясна и грешната посока ще струва време.${auto.length ? '\nСемир е казал да не го питат за: ' + auto.map(r => KINDS[r.kind] + (r.client ? ` (${r.client})` : '')).join(', ') + '.' : ''}`,
     (t.auto || t.sched) && `РЕДОВНА ПРОВЕРКА
 Тази задача тръгва сама. Ако няма нищо ново за Семир или условието в нея не е изпълнено, извикай finish с nothing: true и едно изречение какво провери. Ако източник не се отвори, няма достъп или липсват данни, кажи го нормално, без nothing.${flows.more?.(t) ? '\nСлед теб следва още работа: следващият получава само твоя summary, затова напиши в него резултата и пълния път до всеки файл. С nothing: true тя спира дотук.' : ''}`,
-    clients.block(t.client), lessons.block(t), find.similar(t),
+    projects.block(t, d), clients.block(t.client), lessons.block(t), find.similar(t),
     'ОБЩА ПАМЕТ\n' + (memoryFor(t.client, t.title + ' ' + t.brief, t.safe).map(m => `- ${m.client ? m.client + ': ' : ''}${m.text}`).join('\n') || 'няма'));
   }
   // Какво му е казано миналия път: редовната проверка казва само новото. Резултат с чужд текст не се пренася.
@@ -375,7 +377,7 @@ hypothesis = хипотеза, creative = криейтив, offer = оферта
       // told пази кога е тръгнало решението: ако пускането не стигне, се праща пак.
       db.tx(() => { db.update('tasks', t.id, { status: 'run', run: sha(run), sent: now, signal: now, stop_after: 0, last: t.session ? 'Продължава' : 'Започва' }); for (const a of decided) db.update('approvals', a.id, { told: now }); });
       jobs.push({
-        type: 'task', task: t.id, run, title: t.title, provider: p, model, browser: !!d.browser && !t.safe, safe: !!t.safe, roots: J(d.roots), files: J(t.files).map(({ id, name, size, hash }) => ({ id, name, size, hash })),
+        type: 'task', task: t.id, run, title: t.title, provider: p, model, browser: !!d.browser && !t.safe, safe: !!t.safe, roots: projects.roots(t, d), files: J(t.files).map(({ id, name, size, hash }) => ({ id, name, size, hash })),
         session: t.session, system: systemPrompt(t, d), prompt: promptOf(t, decided.map(decisionText).join('\n\n')),
       });
       free--; changed();
@@ -526,7 +528,7 @@ hypothesis = хипотеза, creative = криейтив, offer = оферта
       const b = bot(a.bot); if (!b || b.id === t.bot) return 'Няма такъв бот. Избери от: ' + db.all('SELECT id,n FROM bots').map(b => `${b.id} (${b.n})`).join(', ');
       let n = db.get("SELECT id FROM tasks WHERE parent=? AND bot=? AND title=? AND brief=? AND status NOT IN('off','error') AND created>?", t.id, b.id, cut(a.title, 120) || 'Нова задача', cut(a.brief || a.title, 30000), Date.now() - 10 * MIN);   // същото извикване втори път, защото отговорът не е стигнал
       if (!n && db.get('SELECT count(*) c FROM tasks WHERE parent=?', t.id).c >= 6) return 'Стигнат е лимитът от 6 възложени задачи.';
-      n ||= createTask({ title: a.title, brief: a.brief, bot: b.id, client: t.client, by: bot(t.bot)?.n || 'Бот', parent: t.id, safe: t.safe, chat: t.chat, depth: t.depth, files: J(t.files) });
+      n ||= createTask({ title: a.title, brief: a.brief, bot: b.id, client: t.client, by: bot(t.bot)?.n || 'Бот', parent: t.id, safe: t.safe, chat: t.chat, depth: t.depth, project: t.project, files: J(t.files) });
       return `Възложено на ${b.n} (${n.id}). Резултатът отива при Семир и се намира с recall.`;
     },
   };
@@ -610,7 +612,7 @@ hypothesis = хипотеза, creative = криейтив, offer = оферта
   const openMsgs = () => db.all("SELECT * FROM messages WHERE who='s' AND id>? ORDER BY id", heard()).filter(m => J(m.data).open);
   const talk = () => [...brainJobs.values()].find(j => !j.read);
   const S = { type: 'string' };
-  const SCHEMA = { type: 'object', additionalProperties: false, required: ['reply', 'actions'], properties: { reply: S, actions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['type', 'title', 'text', 'client', 'bot', 'device', 'provider', 'tier', 'task', 'approval', 'kind', 'day', 'time', 'chat', 'when', 'minutes', 'words', 'options'], properties: { type: { type: 'string', enum: ['task', 'tell', 'again', 'close', 'pause', 'resume', 'move', 'stop_all', 'start_all', 'remember', 'forget', 'auto_rule', 'route_rule', 'schedule', 'once', 'once_off', 'approve', 'changes', 'chats', 'auto', 'auto_on', 'auto_off', 'options'] }, title: S, text: S, client: S, bot: S, device: S, provider: S, tier: S, task: S, approval: S, kind: S, day: S, time: S, chat: S, when: S, minutes: S, words: S, options: { type: 'array', items: S } } } } } };
+  const SCHEMA = { type: 'object', additionalProperties: false, required: ['reply', 'actions'], properties: { reply: S, actions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['type', 'title', 'text', 'client', 'bot', 'device', 'provider', 'tier', 'task', 'approval', 'kind', 'day', 'time', 'chat', 'when', 'minutes', 'words', 'project', 'options'], properties: { type: { type: 'string', enum: ['task', 'tell', 'again', 'close', 'pause', 'resume', 'move', 'stop_all', 'start_all', 'remember', 'forget', 'auto_rule', 'route_rule', 'schedule', 'once', 'once_off', 'approve', 'changes', 'chats', 'auto', 'auto_on', 'auto_off', 'options'] }, title: S, text: S, client: S, bot: S, device: S, provider: S, tier: S, task: S, approval: S, kind: S, day: S, time: S, chat: S, when: S, minutes: S, words: S, project: S, options: { type: 'array', items: S } } } } } };
   const statusWord = { queue: 'чака ред', run: 'работи', wait: 'чака Семир', pause: 'пауза', done: 'готова', error: 'грешка', off: 'прибрана' };
   const fileLine = l => l?.length ? ` [файлове: ${l.map(f => `${f.name}, ${f.size > 1e6 ? (f.size / 1e6).toFixed(1) + ' MB' : Math.ceil((f.size || 0) / 1e3) + ' KB'}`).join('; ')}]` : '';
   // Файл без ясна поръчка („ето менюто“) се помни малко, за да стигне до задачата, която идва след уточняването.
@@ -626,7 +628,7 @@ hypothesis = хипотеза, creative = криейтив, offer = оферта
 ОТГОВОР: само JSON по схемата. reply е кратък, топъл и ясен български, до 3 изречения, без списъци с техника и без идентификатори. actions може да е празно. Във всяко действие попълни нужните полета, а останалите остави "" и options [].
 
 ДЕЙСТВИЯ
-- task: нова задача. title (до 8 думи), text (пълен бриф с всичко, което Семир е казал, и какъв резултат се чака), client, bot. device, provider и tier само ако Семир или правило го иска. device: pro, win, air.
+- task: нова задача. title (до 8 думи), text (пълен бриф с всичко, което Семир е казал, и какъв резултат се чака), client, bot. device, provider и tier само ако Семир или правило го иска. device: pro, win, air. project = id от ПРОЕКТИ ОТ CLAUDE, ако работата е по някой от тях: ботът влиза в папката му и спазва правилата му. Иначе "".
 - tell: промяна или допълнение по задача, която вече я има, дори да е готова. task = нейното id, text = какво точно иска Семир. Нова задача само за нов резултат. Ако пасват няколко, попитай с options.
 - again: същата задача още веднъж, като нова. task, text = какво е различното този път, по желание.
 - close: прибира задача, която вече не му трябва. task. Нищо не се трие.
@@ -663,6 +665,8 @@ ${ds.map(d => `- ${d.kind}: ${d.name}, ${online(d) ? 'на линия' : 'ням
 ${db.all('SELECT b.*,m.n mn FROM bots b LEFT JOIN managers m ON m.id=b.mgr ORDER BY pos').map(b => `- ${b.id}: ${b.n}. ${b.d}${b.mn ? ` Мениджър: ${b.mn}.` : ''}`).join('\n')}
 
 ${clients.promptLine() || 'КЛИЕНТИ: още няма записани досиета'}
+
+${projects.promptLine() || 'ПРОЕКТИ ОТ CLAUDE: няма'}
 
 СЛЕДЕНИ ЧАТОВЕ (без съдържанието)
 ${db.all('SELECT * FROM chats WHERE watch=1 ORDER BY recent DESC LIMIT 60').map(c => `- ${c.id} | ${c.name} | ${SRC[c.src]} | ${c.client || 'без клиент'}${c.since ? ` | чака отговор от ${flows.ago(c.since)}` : ''}`).join('\n') || 'няма'}
@@ -781,8 +785,8 @@ ${news.map((m, i) => `${i + 1}. ${Date.now() - m.at > HOUR ? `(писано ${lo
       // Само препратено, без негова дума: чужд човек не може да запомня, да спира и да решава тук, а задачата от него е затворена.
       const alien = l.some(m => foreign(m.text)) && l.every(m => !m.text || foreign(m.text)), acts = alien ? all.filter(a => ['task', 'options'].includes(a.type)) : all;
       db.set('heard', Math.max(heard(), j.upto));
-      const notes = acts.length < all.length ? ['Това е писано от друг човек. Кажи ми с твои думи какво да направя с него.'] : [], made = []; let opts = [], used = false;
-      for (const a of acts) { let r; try { r = act(a, files, alien ? 1 : 0); } catch (e) { console.error(e); r = { note: 'Едно от нещата не стана. Кажи ми го пак.' }; } if (r?.task) made.push(r.task); if (r?.note) notes.push(r.note); if (r?.opts) opts = r.opts; if (r?.task || r?.used) used = true; }
+      const notes = acts.length < all.length ? ['Това е писано от друг човек. Кажи ми с твои думи какво да направя с него.'] : [], made = [], pj = projects.heard(l.filter(m => !foreign(m.text)).map(m => m.text).join('\n')); let opts = [], used = false;
+      for (const a of acts) { let r; if (a.type === 'task' && pj && !projects.find(a.project)) a.project = pj; try { r = act(a, files, alien ? 1 : 0); } catch (e) { console.error(e); r = { note: 'Едно от нещата не стана. Кажи ми го пак.' }; } if (r?.task) made.push(r.task); if (r?.note) notes.push(r.note); if (r?.opts) opts = r.opts; if (r?.task || r?.used) used = true; }
       if (files.length) db.set('files_wait', used ? null : { files, at: files.length > held.length ? Date.now() : db.cfg('files_wait').at });
       const looks = acts.filter(a => a.type === 'chats').slice(0, 5);
       if (looks.length) { for (const k of looks) { const r = { id: id(6), q: cut(k.text, 2000), chat: String(k.chat || '') }; db.set('reads', [...db.cfg('reads', []), r].slice(-5)); read(r); } if (!made.length && !notes.length && !cut(o.reply, 3000) && acts.every(a => a.type === 'chats')) return; }
@@ -792,12 +796,12 @@ ${news.map((m, i) => `${i + 1}. ${Date.now() - m.at > HOUR ? `(писано ${lo
   }
   const read = r => brainJobs.set(r.id, { id: r.id, at: Date.now(), tried: [], read: r });
   function act(a, files = [], safe = 0) {
-    for (const k of ['title', 'text', 'client', 'bot', 'device', 'provider', 'tier', 'task', 'approval', 'kind', 'day', 'time', 'chat', 'when', 'minutes', 'words']) a[k] = String(a[k] ?? '');
+    for (const k of ['title', 'text', 'client', 'bot', 'device', 'provider', 'tier', 'task', 'approval', 'kind', 'day', 'time', 'chat', 'when', 'minutes', 'words', 'project']) a[k] = String(a[k] ?? '');
     if (!Array.isArray(a.options)) a.options = [];
     const t = a.task && task(a.task), err = e => e ? { note: e } : null;
     switch (a.type) {
       case 'task': if (a.chat) { const r = flows.chatTask(a.chat, a.text + '\nПокажи резултата с ask (kind: reply), като в body сложиш само текста за пращане.', bot(a.bot)?.id || 'copy', a.title, { files }); return r ? { task: r.id } : { note: 'Този чат не се следи.' }; }
-        return { task: createTask({ title: a.title, brief: a.text, client: a.client, bot: a.bot, device: a.device, provider: a.provider, tier: a.tier, files, safe }).id };
+        return { task: createTask({ title: a.title, brief: a.text, client: a.client, bot: a.bot, device: a.device, provider: a.provider, tier: a.tier, files, safe, project: projects.find(a.project)?.id }).id };
       case 'tell': return err(t ? tell(t.id, a.text, files) : 'Не намерих тази задача.') || { used: true };
       case 'again': { const r = again(a.task, a.text); if (r.e) return { note: r.e }; if (files.length) attach(task(r.id), files); return { task: r.id }; }
       case 'close': return t && close(t) ? null : { note: 'Не намерих такава незавършена задача.' };
@@ -871,7 +875,7 @@ ${news.map((m, i) => `${i + 1}. ${Date.now() - m.at > HOUR ? `(писано ${lo
 
   /* ---------- какво вижда екранът ---------- */
   const view = t => ({ id: t.id, t: t.title, c: t.client, a: t.bot, m: t.device, l: t.provider, tier: t.tier, mdl: t.model, step: t.step, s: t.status, p: pct(t), steps: J(t.steps), lg: t.last, sum: cut(t.summary, 600), by: t.by, sig: t.signal, moved: !!t.session, fin: t.finished, made: t.created, auto: t.auto,
-    fx: t.fixes, q: !!t.quiet, ch: !!t.chat, sf: !!t.safe, ov: t.picked, n: db.get('SELECT count(DISTINCT name) c FROM files WHERE task=?', t.id).c });
+    fx: t.fixes, q: !!t.quiet, ch: !!t.chat, sf: !!t.safe, ov: t.picked, pj: t.project, n: db.get('SELECT count(DISTINCT name) c FROM files WHERE task=?', t.id).c });
   const apView = (a, t) => ({ id: a.id, task: a.task, a: t.bot, c: t.client, kind: a.kind, hard: HARD.includes(a.kind), h: a.title, body: a.body, opts: J(a.options), files: J(a.files), tool: a.tool, later: a.later, at: a.created, patch: !!a.patch, safe: !!t.safe, to: a.kind === 'reply' && t.chat ? (c => c ? { n: c.name, src: c.src, ph: c.phone, grp: !!c.grp } : null)(flows.chatOf(t.chat)) : null });
   const msgView = (m, h = heard()) => { const { open: o, ...x } = J(m.data); return { id: m.id, w: m.who, t: m.text, k: m.kind, at: m.at, ...(o && m.id > h ? { open: true } : {}), ...x }; };
   const older = before => db.all('SELECT * FROM messages WHERE id<? ORDER BY id DESC LIMIT 40', Number(before) || 0).reverse().map(m => msgView(m));
@@ -904,16 +908,16 @@ ${news.map((m, i) => `${i + 1}. ${Date.now() - m.at > HOUR ? `(писано ${lo
       rules: db.all('SELECT id,type,text,on_ FROM rules WHERE gone=0'), mem: db.all('SELECT id,text,client,source FROM memory WHERE archived=0 ORDER BY at DESC'),
       week: (ran => db.all('SELECT id,day,time,title,brief,bot,client,on_ FROM schedules WHERE gone=0 ORDER BY day,time').map(s => ({ ...s, ran: ran[s.id] || null })))(Object.fromEntries(db.all("SELECT sched,max(finished) at,quiet FROM tasks WHERE sched<>'' AND status='done' GROUP BY sched").map(r => [r.sched, { at: r.at, q: !!r.quiet }]))),
       usage: db.all('SELECT provider,tier,sum(tokens) tokens,sum(runs) runs FROM usage WHERE day>=? GROUP BY provider,tier', local(Date.now() - n.day * 864e5).date),
-      limits: limits.state(), once: once.state(), clients: clients.state(), sites: watch.state(),
+      limits: limits.state(), once: once.state(), clients: clients.state(), projects: projects.state(), sites: watch.state(),
       voice: !!db.cfg('eleven'), tg: db.cfg('tg')?.chat ? 'on' : db.cfg('tg') ? 'pair' : '', tgCode: db.cfg('tg')?.chat ? '' : db.cfg('tg')?.code || '', backup: db.cfg('backup_last', ''), kinds: Object.fromEntries(Object.entries(KINDS).filter(([k]) => !HARD.includes(k))), ...flows.state(),
     };
   }
-  const limits = makeLimits(db, { local, tz }), find = makeFind(db), clients = makeClients(db, { changed, createTask }), lessons = makeLessons(db);
+  const limits = makeLimits(db, { local, tz }), find = makeFind(db), clients = makeClients(db, { changed, createTask }), projects = makeProjects(db, { changed, devices }), lessons = makeLessons(db);
   const flows = makeFlows(db, { changed, notify, say, createTask, local, bot, client: clients.name });
   const once = makeOnce(db, { say, notify, createTask, local, tz, changed, bot }), edit = makeEdit(db, { changed, createTask, bot, local, addSchedule, same });
   const watch = makeWatch(db, { notify, say, changed, fire: site => flows.siteDown?.(site) });
   // Първото пускане на тази версия не отговаря наново на стария разговор. След рестарт неотговореното се поема пак.
   if (db.cfg('heard') === null) db.set('heard', db.get('SELECT max(id) i FROM messages').i || 0);
   for (const r of db.cfg('reads', [])) read(r); if (openMsgs().length) think();
-  return { limits, once, find, clients, lessons, edit, watch, flows, task, bot, devices, online, say, createTask, pause, resume, close, tell, again, move, setHold, swap, setSwap, handover, limitClear, loginOk, probe, deviceOff, dispatch, event, byRun, tool, guard, decide, addAuto, remember, hear, late, brainFor, brainDone, addSchedule, tick, state, view, card, doneList, fileList, older, local, statusText, setModel, addModel, dropModel, botModel, taskModel, modelOf };
+  return { limits, once, find, clients, projects, lessons, edit, watch, flows, task, bot, devices, online, say, createTask, pause, resume, close, tell, again, move, setHold, swap, setSwap, handover, limitClear, loginOk, probe, deviceOff, dispatch, event, byRun, tool, guard, decide, addAuto, remember, hear, late, brainFor, brainDone, addSchedule, tick, state, view, card, doneList, fileList, older, local, statusText, setModel, addModel, dropModel, botModel, taskModel, modelOf };
 }

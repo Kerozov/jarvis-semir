@@ -1,9 +1,9 @@
 // Всичко извън разговора, „Поглед“ и „Задачи“: страниците в „Още“, автоматизациите, моделите и листовете им.
 // app.js и този файл се внасят взаимно. Затова нищо от app.js не се пипа, докато файлът се зарежда, а само вътре във функции.
 import qrcode from './qrcode.js';
-import { S, U, cur, $, esc, ic, K, KN, L, D, TIERN, TR, api, go$, toast, fail, val, sheet, again, render, go, hd, inp, area, sel, sel2, save, sw, cta, head, ph, empty, face, av, jarvis, ago, plural, get, dev, byKind, isWin, ag, clients, clientS, chatLi, taskLi, ferr, mname, mlabel, bmodel, onD, theme, voice, copyText, stT, once2 } from './app.js';
+import { S, U, cur, $, esc, ic, K, KN, L, D, TIERN, TR, api, go$, toast, fail, val, sheet, again, render, go, hd, inp, area, sel, sel2, save, sw, cta, head, ph, empty, face, av, jarvis, ago, plural, get, dev, byKind, isWin, ag, clients, clientS, chatLi, taskLi, ferr, mname, mlabel, bmodel, onD, theme, voice, copyText, stT, once2, more1, fold, md } from './app.js';
 
-const P = { find: 'M11 4a7 7 0 100 14 7 7 0 000-14M20 20l-4-4', ok: 'M5 12l5 5L20 7', warn: 'M12 4L2.500 20h19zM12 10v4M12 17v.1', globe: 'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', arch: 'M4 5h16v5H4zM6 10v9h12v-9M10 14h4', people: 'M9 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7M2.500 20c0-8 13-8 13 0M16 11a3 3 0 000-6M18 14c2.500.6 3.500 3 3.500 6', img: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9v.1', film: 'M4 6h16v12H4zM10 9l5 3-5 3z', down: 'M12 4v11M7 10l5 5 5-5M5 20h14', heart: 'M12 20C4 14 3 10 4 7.500 5.500 4 10 4 12 8c2-4 6.500-4 8-.5 1 2.500 0 6.500-8 12.500z', brain: 'M4 6c0-3 16-3 16 0v12c0 3-16 3-16 0zM4 6c0 3 16 3 16 0M4 12c0 3 16 3 16 0', bell: 'M6 16v-5a6 6 0 0112 0v5l1.500 2h-15zM10 21h4', pc: 'M4 5h16v10H4zM2 19h20' };
+const P = { folder: 'M3 6.500h6.500l2 2.500H21v10H3z', find: 'M11 4a7 7 0 100 14 7 7 0 000-14M20 20l-4-4', ok: 'M5 12l5 5L20 7', warn: 'M12 4L2.500 20h19zM12 10v4M12 17v.1', globe: 'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', arch: 'M4 5h16v5H4zM6 10v9h12v-9M10 14h4', people: 'M9 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7M2.500 20c0-8 13-8 13 0M16 11a3 3 0 000-6M18 14c2.500.6 3.500 3 3.500 6', img: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9v.1', film: 'M4 6h16v12H4zM10 9l5 3-5 3z', down: 'M12 4v11M7 10l5 5 5-5M5 20h14', heart: 'M12 20C4 14 3 10 4 7.500 5.500 4 10 4 12 8c2-4 6.500-4 8-.5 1 2.500 0 6.500-8 12.500z', brain: 'M4 6c0-3 16-3 16 0v12c0 3-16 3-16 0zM4 6c0 3 16 3 16 0M4 12c0 3 16 3 16 0', bell: 'M6 16v-5a6 6 0 0112 0v5l1.500 2h-15zM10 21h4', pc: 'M4 5h16v10H4zM2 19h20' };
 const oi = k => P[k] ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[k]}"/></svg>` : ic(k);
 const box = () => $('#sheet'), low = s => String(s ?? '').trim().toLowerCase(), enc = encodeURIComponent, kk = (k, v) => k + ' ' + (v ?? '');
 const X = () => `<button class="close" data-a="shut" aria-label="Затвори">${ic('x')}</button>`;
@@ -130,6 +130,45 @@ function people() {
 }
 const letter = n => `<span class="av2">${esc((n.match(/[\p{L}\p{N}]/u)?.[0] || '?').toUpperCase())}</span>`;
 
+/* ---- проектите от Claude ---- */
+// Папките идват сами от компютрите. Проектите от claude.ai стоят само там, затова се внасят от файла с данните му.
+let PR = {}, PI = {};   // отвореният проект; какво става с избрания файл
+const placeOf = p => p.src === 'claude' ? 'claude.ai' : [dev(p.d)?.n || 'Откачен компютър', p.src === 'cowork' && 'Cowork'].filter(Boolean).join(', '), rulesN = n => n ? plural(n, 'файл с правила', 'файла с правила') : 'без правила';
+const projLi = p => `<button class="li ${p.lost || p.gone ? 'dimd' : ''}" data-a="proj" data-v="${p.id}" data-n="${esc(low([p.n, p.p, placeOf(p)].join(' ')))}">${oi(p.src === 'claude' ? 'brain' : 'folder')}<div><b>${esc(p.n)}</b><span>${esc([placeOf(p), p.src === 'claude' ? (p.r ? 'с указания' : 'без указания') : p.err ? 'папката е заключена' : rulesN(p.r), p.lost ? 'папката я няма' : p.at && p.src !== 'claude' ? `преди ${ago(p.at)}` : ''].filter(Boolean).join(' · '))}</span></div>${ic('r')}</button>`;
+const fileX = (k, l) => l.map((f, i) => more1(k + i, esc(f.n), `<div class="quote">${fold(`${PR.id}${k}${i}`, md(f.t))}</div>${f.more ? note('Дълъг е, тук е началото му.') : ''}`)).join('');
+const JSONS = /(^|\/)projects(\/[^/]+)?\.json$/i;
+// Отваря ZIP тук, в браузъра, и вади само проектите. Разговорите в него дори не се разопаковат.
+async function unzip(file) {
+  const view = async (a, b) => new DataView(await file.slice(a, b).arrayBuffer()), big = (v, o) => Number(v.getBigUint64(o, true)), bad = () => { throw new Error('Файлът не се отваря. Свали го наново от връзката в имейла.'); };
+  const t = await view(Math.max(0, file.size - 65557), file.size); let e = t.byteLength - 22; while (e >= 0 && t.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) bad();
+  let size = t.getUint32(e + 12, true), at = t.getUint32(e + 16, true);
+  if (at === 0xffffffff || size === 0xffffffff) { if (e < 20 || t.getUint32(e - 20, true) !== 0x07064b50) bad(); const o = big(t, e - 12), z = await view(o, o + 56); size = big(z, 40); at = big(z, 48); }
+  const d = await view(at, at + size), out = [];
+  for (let p = 0; p + 46 <= d.byteLength && d.getUint32(p, true) === 0x02014b50;) {
+    const how = d.getUint16(p + 10, true), nl = d.getUint16(p + 28, true), xl = d.getUint16(p + 30, true), cl = d.getUint16(p + 32, true), name = new TextDecoder().decode(new Uint8Array(d.buffer, p + 46, nl)); let c = d.getUint32(p + 20, true), u = d.getUint32(p + 24, true), o = d.getUint32(p + 42, true);
+    for (let x = p + 46 + nl, end = x + xl; x + 4 <= end; x += 4 + d.getUint16(x + 2, true)) if (d.getUint16(x, true) === 1) { let k = x + 4; if (u === 0xffffffff) { u = big(d, k); k += 8; } if (c === 0xffffffff) { c = big(d, k); k += 8; } if (o === 0xffffffff) o = big(d, k); }
+    p += 46 + nl + xl + cl; if (!JSONS.test(name) || u > 3e8) continue;
+    const h = await view(o, o + 30), s = o + 30 + h.getUint16(26, true) + h.getUint16(28, true), b = file.slice(s, s + c); if (how !== 0 && how !== 8) bad();
+    out.push(await new Response(how ? b.stream().pipeThrough(new DecompressionStream('deflate-raw')) : b).text());
+  }
+  return out;
+}
+// Файловете към един проект влизат, докато се съберат: останалите се броят и това се казва.
+function projIn(x) {
+  const s = v => typeof v === 'string' ? v : '', docs = [], len = v => new TextEncoder().encode(v).length; let room = 8e5, left = 0;
+  for (const f of [].concat(x.docs || x.files || []).filter(f => f && typeof f === 'object')) { const t = s(f.content ?? f.text), n = s(f.filename ?? f.name) || 'файл', b = len(JSON.stringify(t)); if (t && b < room && docs.length < 60) { docs.push({ n, t }); room -= b; } else left++; }
+  return { key: String(x.uuid ?? x.id), name: x.name, about: s(x.description), rules: s(x.prompt_template ?? x.instructions).slice(0, 6e4), docs, left, at: Date.parse(x.updated_at ?? x.created_at) || 0 };
+}
+async function bring(l) {
+  if (PI.on || !l.length) return; const me = PI = { on: true }, show = () => { if (PI === me && cur?.[0] === 'addproj') sheet('addproj', ''); }; show();
+  try {
+    const js = []; for (const f of l) js.push(...(/\.json$/i.test(f.name) ? [await f.text()] : await unzip(f)));
+    const all = js.flatMap(t => { let o; try { o = JSON.parse(t); } catch { throw new Error('Файлът е прекъснат. Свали го наново от връзката в имейла.'); } return Array.isArray(o) ? o : Array.isArray(o?.projects) ? o.projects : [o]; }).filter(x => x && typeof x.name === 'string' && x.name.trim() && (x.uuid || x.id) && !x.chat_messages && !x.is_starter_project);
+    if (!all.length) throw new Error('В този файл не намерих проекти. Ако имаш такива в claude.ai, добави ги на ръка.');
+    let n = 0, left = 0; for (const x of all) { const p = projIn(x); await api('project_bring', p); n++; left += p.left; } me.on = false; me.ok = `${n === 1 ? 'Внесен е 1 проект с указанията му' : `Внесени са ${n} проекта с указанията им`}.${left ? ` ${plural(left, 'файл не се събра', 'файла не се събраха')} или не ${left === 1 ? 'е' : 'са'} текст.` : ''}`;
+  } catch (e) { me.on = false; me.err = e.message; } show(); if (PI === me && cur?.[0] !== 'addproj') toast(me.ok || me.err);
+}
+
 /* ---- следени страници ---- */
 const host = u => { try { const x = new URL(u); return x.host.replace(/^www\./, '') + (x.pathname === '/' ? '' : decodeURI(x.pathname)); } catch { return u; } };
 const siteS = s => !s.on ? ['', 'Спряна'] : s.down ? ['bad', `Има проблем от ${ago(s.down)}: ${s.err}`] : s.err ? ['mid', `Проверявам пак: ${s.err}`] : !s.at ? ['', 'Ще я проверя до минути'] : ['ok', `Отваря се, проверена преди ${ago(s.at)}`];
@@ -166,12 +205,19 @@ const soon = '<div class="li"><div class="mut">Зареждам…</div></div>',
 
 export const V = {
   '': () => {
-    const h = S.health.length, d = S.devices.filter(d => d.on).length, cl = people(), w = cl.filter(p => p.x && p.x.wait + p.x.chat).length, s = S.sites.filter(s => s.on), bad = s.filter(s => s.down).length, ch = S.chats.filter(c => c.on).length, u = S.upd;
-    return ph('Още', 'Клиенти, файлове, памет и настройки.') + `<button class="srch" data-a="find">${oi('find')}<span>Търси задача, клиент, файл…</span></button>
+    const h = S.health.length, d = S.devices.filter(d => d.on).length, cl = people(), w = cl.filter(p => p.x && p.x.wait + p.x.chat).length, s = S.sites.filter(s => s.on), bad = s.filter(s => s.down).length, ch = S.chats.filter(c => c.on).length, u = S.upd, prs = S.projects.list.filter(p => !p.gone && !p.lost).length;
+    return ph('Още', 'Клиенти, проекти, файлове, памет и настройки.') + `<button class="srch" data-a="find">${oi('find')}<span>Търси задача, клиент, файл…</span></button>
  <div class="box">${line('health', h ? 'warn' : 'ok', h ? nWant(h) : 'Всичко е наред', h ? esc(S.health[0].t) : '', h ? 'hbad' : 'hok')}</div>
- <div class="box">${line('clients', 'people', 'Клиенти', cl.length ? plural(cl.length, 'клиент', 'клиента') + (w ? `, ${w} ${w === 1 ? 'чака' : 'чакат'} нещо` : '') : 'Кой какво прави и как говори')}${line('files', 'img', 'Файлове', 'Каквото са направили ботовете')}${line('sites', 'globe', 'Следени страници', bad ? `<span class="err">${plural(bad, 'има проблем', 'имат проблем')}</span>` : s.length ? `Следя ${plural(s.length, 'страница', 'страници')}` : 'Казва ти, ако сайт на клиент спре')}${line('chats', 'msg', 'Чатове', ch ? `Следи ${plural(ch, 'чат', 'чата')}` : 'WhatsApp, Viber и други')}${line('dev', 'pc', 'Компютри', `${d} от 3 на линия`)}</div>
+ <div class="box">${line('clients', 'people', 'Клиенти', cl.length ? plural(cl.length, 'клиент', 'клиента') + (w ? `, ${w} ${w === 1 ? 'чака' : 'чакат'} нещо` : '') : 'Кой какво прави и как говори')}${line('proj', 'folder', 'Проекти', prs ? `${plural(prs, 'проект', 'проекта')} от Claude, с правилата им` : 'Папките и правилата ти от Claude')}${line('files', 'img', 'Файлове', 'Каквото са направили ботовете')}${line('sites', 'globe', 'Следени страници', bad ? `<span class="err">${plural(bad, 'има проблем', 'имат проблем')}</span>` : s.length ? `Следя ${plural(s.length, 'страница', 'страници')}` : 'Казва ти, ако сайт на клиент спре')}${line('chats', 'msg', 'Чатове', ch ? `Следи ${plural(ch, 'чат', 'чата')}` : 'WhatsApp, Viber и други')}${line('dev', 'pc', 'Компютри', `${d} от 3 на линия`)}</div>
  <div class="box">${line('mem', 'brain', 'Памет', 'Каквото знае един, знаят всички')}${line('rules', 'rules', 'Правила', 'Кога да те пита и кое къде отива')}${line('arch', 'arch', 'Архив', 'Нищо не се трие, всичко се връща')}</div>
  <div class="box">${line('set', 'gear', 'Настройки', 'Вид, известия, Telegram и глас')}${line('upd', 'up', 'Версия', u.s === 'new' ? '<span class="new">Има нова версия</span>' : u.s === 'work' ? 'Слагам новата версия' : !u.key ? 'Свържи обновяването' : u.s === 'err' ? 'Последната проверка не стана' : u.s === 'same' ? 'Това е последната' : 'Новите версии идват тук')}</div>`;
+  },
+  proj: () => {
+    const a = S.projects.list, l = a.filter(p => !p.gone && !p.lost), lost = a.filter(p => !p.gone && p.lost), off = a.filter(p => p.gone), own = S.projects.own;
+    return head('Проекти', 'Всичко, по което работиш в Claude, с правилата, паметта и разговорите му.') + cta('Добави от claude.ai', 'addproj')
+      + (own.length ? `<div class="box">${own.map(o => `<button class="li" data-a="proj" data-v="${o.id}">${oi('rules')}<div><b>Общите ти правила</b><span>${esc([dev(o.d)?.n, rulesN(o.r)].filter(Boolean).join(' · '))}</span></div>${ic('r')}</button>`).join('')}</div>` : '')
+      + (l.length ? `${srch('pr', 'Търси проект', l.length)}<div class="box" data-f="pr">${l.map(projLi).join('')}${none}</div>` : empty('Още няма проекти', S.devices.length ? 'Папките, в които работиш с Claude, идват тук сами, до десетина минути след като компютърът е на линия.' : 'Първо свържи компютър. Папките, в които работиш с Claude на него, идват тук сами.'))
+      + (lost.length ? `${cap('Вече ги няма на компютъра')}<div class="box">${lost.map(projLi).join('')}</div>` : '') + (off.length ? `${cap('Скрити')}<div class="box">${off.map(projLi).join('')}</div>` : '');
   },
   health: () => {
     const l = S.health, k = S.disk || {}, b = S.backup || {};
@@ -280,6 +326,26 @@ const sheets = {
   },
   cedit(v) { const c = v && S.clients.find(c => low(c.n) === low(v)); return hd(v ? 'Досие' : 'Нов клиент', 'Попълни каквото знаеш. Останалото може и после.') + inp('f-name', 'Име', 'Например Салон Роза', c?.n || v || '', 'maxlength="60"') + area('f-about', 'За какво е', 'Какво продава, на кого и с какъв тон говори.', c?.about) + area('f-rules', 'Правила на марката', 'Например: без отстъпки в текста, винаги на „Вие“.', c?.rules) + area('f-links', 'Връзки', 'По една на ред: Сайт, https://…', c?.links?.map(l => `${l.name}, ${l.url}`).join('\n')) + area('f-rivals', 'Конкуренти', 'По желание', c?.rivals) + inp('f-alias', 'Други имена', 'Как още го наричаш, със запетая', c?.alias, 'maxlength="600"') + save('saveclient', v ? 'Запази' : 'Добави клиента', c?.id || ''); },
 
+  /* проекти */
+  proj(v) {
+    const o = PR.id === v && PR.o, s = S.projects.list.find(p => p.id === v), own = S.projects.own.some(p => p.id === v), n = s?.n || o?.label || (own ? 'Общите ти правила' : 'Проект'); if (!o) return hd(esc(n)) + (PR.err ? `<p class="warn">${esc(PR.err)}</p>${btn('proj', v, 'Опитай пак')}` : run);
+    const t = o.tasks.length || !own ? S.tasks.filter(t => t.pj === v).slice(0, 8) : [], w = l => esc((l || []).join(', ')), d = dev(o.d), has = [['Умения', w(o.skills)], ['Помощници', w(o.agents)], ['Команди', w(o.commands)], ['Връзки с програми', w(o.conn)]].filter(x => x[1]), mine = o.src === 'claude';
+    return hd(own ? 'Общите ти правила' : esc(n), own ? `Важат за всичко в Claude${d ? ` на ${esc(onD(d.n))}` : ''}` : esc(mine ? 'claude.ai' : [placeOf(o), o.dirs?.[0]].filter(Boolean).join(', ')))
+      + (o.gone ? `<div class="live row"><div>Скрит е и ботовете не го виждат.</div>${btn('projon', v, 'Върни го', 'sm')}</div>` : own ? '' : o.lost ? '<p class="warn">Папката вече я няма на компютъра. Това е последното, което видях в нея.</p>' : `<button class="b y" data-a="tell" data-v="Задача по проект „${esc(n)}“: ">Дай задача</button>`)
+      + (o.err ? `<p class="warn">Mac не ми дава да чета тази папка. Отвори Системни настройки, Поверителност и сигурност, Пълен достъп до диска и включи node. До десет минути правилата ще са тук.</p>` : '') + (o.about ? `<div class="quote">${esc(o.about)}</div>` : '')
+      + sect(mine ? 'Указания' : 'Правила', o.rules?.length ? mine ? `<div class="quote">${fold(v + 'r', md(o.rules[0].t))}</div>` : `<div class="exs">${fileX('r', o.rules)}</div>` : `<div class="live"><b>${mine ? 'Няма указания' : own ? 'Няма общи правила' : 'Няма свои правила'}</b><span class="mut sm" style="margin-top:3px">${mine ? 'Можеш да ги допишеш.' : own ? 'Когато напишеш нещо в ~/.claude/CLAUDE.md, ще се появи тук.' : 'Когато в папката има CLAUDE.md, ще се появи тук.'}</span></div>`)
+      + sect('Файлове', o.docs?.length || o.left ? `<div class="exs">${fileX('d', o.docs || [])}</div>${o.left ? note(`Още ${plural(o.left, 'файл не се събра', 'файла не се събраха')} или не ${o.left === 1 ? 'е' : 'са'} текст.`) : ''}` : '')
+      + sect('Какво помни Claude', o.memory?.length ? `<div class="exs">${o.memory.length > 6 ? fileX('m', o.memory.slice(0, 1)) + more1('mall', `Още ${plural(o.memory.length - 1, 'бележка', 'бележки')}`, `<div class="exs in">${fileX('n', o.memory.slice(1))}</div>`) : fileX('m', o.memory)}</div>` : '')
+      + sect('Какво има в него', has.length ? `<dl class="facts">${has.map(([t, x]) => `<div><dt>${t}</dt><dd>${x}</dd></div>`).join('')}</dl>` : '') + sect('Задачи', inbox(t.map(taskLi).join('')))
+      + sect(o.c > (o.talks?.length || 0) ? `Последни разговори от общо ${o.c}` : 'Разговори', inbox((o.talks || []).map(x => `<div class="li"><div>${esc(x.t)}${x.at ? `<span>преди ${ago(x.at)}</span>` : ''}</div></div>`).join('')))
+      + (own || o.gone ? '' : more(mine && mb('editproj', v, 'Промени указанията'), mb('projoff', v, 'Скрий проекта')));
+  },
+  addproj: () => hd('Добави от claude.ai', 'Проектите в claude.ai стоят само там и Claude не ги дава на други програми. Влизат тук от файла с твоите данни.')
+    + `<ol class="ol"><li>Отвори <a href="https://claude.ai/settings/data-privacy-controls" target="_blank" rel="noopener" style="color:var(--acc);font-weight:700">Поверителност в claude.ai</a> и натисни „Export data“.</li><li>В имейла ти идва връзка. Свали файла в същия ден, защото връзката изтича.</li><li>Дай ми го тук, както си е.</li></ol>`
+    + `<label class="drop"><input type="file" id="pfile" accept=".zip,.json" multiple ${PI.on ? 'disabled' : ''}>${ic('up')}<div><b>${PI.on ? 'Чета файла…' : 'Избери файла'}</b><span>ZIP файлът от claude.ai</span></div></label>` + (PI.on ? run : PI.err ? `<p class="warn">${esc(PI.err)}</p>` : PI.ok ? `<div class="okb">${oi('ok')}<b>Готово</b><span>${esc(PI.ok)}</span></div>` : '')
+    + note('Файлът се отваря тук, при теб. В Jarvis влизат само проектите, а разговорите ти остават в него.') + btn('editproj', '', 'Ще го напиша на ръка'),
+  editproj(v) { const o = v && PR.id === v ? PR.o : null; return hd(v ? 'Указания на проекта' : 'Нов проект', v ? '' : 'Копирай ги от проекта в claude.ai, от полето „Instructions“.') + inp('f-name', 'Име', 'Както е в claude.ai', o?.n || '', 'maxlength="120"') + area('f-rules', 'Указания', 'Как да се работи по него: тон, правила, какво да се избягва.', o?.rules?.[0]?.t) + save('saveproj', v ? 'Запази' : 'Добави проекта', v); },
+
   /* следени страници */
   site(v) {
     const s = S.sites.find(s => s.id === v); if (!s) return ''; const [c, t] = siteS(s);
@@ -360,7 +426,8 @@ function foundH() {
   const { q, r } = fq; if (low(q).length < 2) return note('Търси в задачите, файловете, паметта, чатовете и всичко редовно.'); if (fq.err) return `<p class="warn">${esc(fq.err)}</p>`; if (!r) return run;
   const cl = people().filter(p => low(p.n + ' ' + (p.d?.alias || '')).includes(low(q))).slice(0, 5), li = (a, v, i, t, s) => `<button class="li" data-a="${a}" data-v="${esc(v)}">${i}<div><b>${esc(t)}</b>${s ? `<span>${esc(s)}</span>` : ''}</div>${ic('r')}</button>`, bs = (t, l) => l.length ? `${cap(t)}<div class="box in">${l.join('')}</div>` : '';
   for (const f of r.files) files.set(f.id, f);
-  const h = bs('Клиенти', cl.map(p => li('client', p.n, letter(p.n), p.n, p.x ? clientS(p.x) : '')))
+  const pj = S.projects.list.filter(p => !p.gone && low(p.n + ' ' + p.p).includes(low(q))).slice(0, 5);
+  const h = bs('Клиенти', cl.map(p => li('client', p.n, letter(p.n), p.n, p.x ? clientS(p.x) : ''))) + bs('Проекти', pj.map(p => li('proj', p.id, oi(p.src === 'claude' ? 'brain' : 'folder'), p.n, placeOf(p))))
     + bs('Задачи', r.tasks.map(t => li('task', t.id, face(t.a, 42), t.t, [t.c, t.s === 'done' ? 'готова преди ' + ago(t.fin) : t.s === 'off' ? 'прибрана' : low(stT[t.s])].filter(Boolean).join(', '))))
     + bs('Файлове', r.files.map(f => li('file', f.id, oi({ img: 'img', video: 'film', page: 'globe', doc: 'file' }[fk(f)]), f.name, [f.c, f.t].filter(Boolean).join(', '))))
     + bs('Памет', r.mem.map(m => m.off ? li('arch', 'mem', oi('arch'), m.text, 'в архива') : li('meme', m.id, oi('brain'), m.text, m.c)))
@@ -435,6 +502,11 @@ export const act2 = {
 
   /* страници и файлове */
   site: open('site'), addsite: open('addsite'),
+  proj: async v => { const g = PR = { id: v }; F = {}; sheet('proj', v); try { g.o = await api('project?id=' + enc(v)); } catch (e) { g.err = e.message; } if (PR === g && box().open && cur?.[0] === 'proj' && cur[1] === v) sheet('proj', v); },
+  addproj: () => { if (!PI.on) PI = {}; sheet('addproj', ''); }, editproj: v => sheet('editproj', v),
+  saveproj: (v, b) => put(b, 'project_save', { id: v, name: val('name'), rules: val('rules') }, () => { toast(v ? 'Запазено.' : 'Проектът е добавен.'); if (v) setTimeout(() => box().open || act2.proj(v), 250); else go('more', 'proj'); }),
+  projoff: (v, b) => { const h = held(); return one('projoff', b, async () => { if (!await go$('project_hide', { id: v, on: false })) return; if (h.here()) box().close(); toast('Скрих го. Папката му не съм пипал.', { t: 'Върни', f: () => quick('pj' + v, null, 'project_hide', { id: v, on: true }, 'Върнат е.') }); }); },
+  projon: (v, b) => quick('pj' + v, b, 'project_hide', { id: v, on: true }, () => { toast('Върнат е.'); if (PR.id === v && PR.o) PR.o.gone = false; if (cur?.[0] === 'proj') sheet(...cur); }),
   newsite: (v, b) => put(b, 'site_add', { url: val('url'), client: val('client'), must: val('must') }, r => toast(r.text), { label: 'Отварям я…' }),
   savesite: (v, b) => put(b, 'site_set', { id: v, client: val('client'), must: val('must') }, () => toast('Запазено.')),
   sitego: (v, b) => quick('site' + v, b, 'site_check', { id: v }, r => toast(r.text), 'Проверявам…'),
@@ -516,7 +588,7 @@ function first() {
 const nextA = x => { const w = S.week.find(e => e.on_ && e.title === x.t && e.time === x.time), a = !w && S.autos.find(a => a.on && a.n === x.t); return x.once ? `data-a="once" data-v="${x.once}"` : w ? `data-a="weeke" data-v="${w.id}"` : a ? `data-a="auto" data-v="${a.id}"` : 'data-a="sub" data-v="week"'; };
 const lastOf = f => S.msgs.findLast(f)?.id;
 export const blocks = {
-  live: ['client', 'once', 'site', 'tg', 'pair'], maps: [drafts, forms],   // недописаното в листовете
+  live: ['client', 'proj', 'once', 'site', 'tg', 'pair'], maps: [drafts, forms],   // недописаното в листовете
   top() {
     const u = S.upd, h = S.health, g = S.limits.gates.length || S.limits.logins.length, q = Object.entries(S.limits.quota).flatMap(([p, x]) => [[p, 'за последните 5 часа', x.five], [p, 'за седмицата', x.week]]).filter(x => x[2] && !x[2].reset && x[2].used >= .8 && !S.limits.gates.some(g => g.p === x[0] && !g.scope));
     return (u.s === 'work' ? workV() : u.s === 'new' && !u.bad ? newV() : '')
@@ -546,8 +618,8 @@ export const blocks = {
     if (k === 'weeke') $('[data-a="weekrun"]', box()).textContent = changedF() ? 'Запази и пусни' : 'Пусни сега';
     if (k === 'pickm' && i === 'f-mid') for (const b of box().querySelectorAll('.mo')) b.setAttribute('aria-pressed', !val('mid') && b.dataset.v === F.m);
   },
-  onChange(e) { const i = e.target.id; if (cur?.[0] === 'auto' && (i === 'f-type' || /^f-bot\d$/.test(i))) { readAuto(); sheet(...cur); $('#' + i).focus(); } else if (i === 'mfile') takeFile(e.target.files[0]); else if (i) blocks.onInput(e); },
-  onDrop(e) { const d = $('.drop', box()); if (!d || cur?.[0] !== 'addmgr') return; e.preventDefault(); d.classList.toggle('on', e.type === 'dragover'); if (e.type === 'drop') takeFile(e.dataTransfer.files[0]); },
+  onChange(e) { const i = e.target.id; if (cur?.[0] === 'auto' && (i === 'f-type' || /^f-bot\d$/.test(i))) { readAuto(); sheet(...cur); $('#' + i).focus(); } else if (i === 'mfile') takeFile(e.target.files[0]); else if (i === 'pfile') bring([...e.target.files]); else if (i) blocks.onInput(e); },
+  onDrop(e) { const d = $('.drop', box()); if (!d || !/^add(mgr|proj)$/.test(cur?.[0])) return; e.preventDefault(); d.classList.toggle('on', e.type === 'dragover'); if (e.type === 'drop') cur[0] === 'addproj' ? bring([...e.dataTransfer.files]) : takeFile(e.dataTransfer.files[0]); },
 };
 // Enter в търсенето търси веднага и прибира клавиатурата на телефона.
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'f-q') { e.preventDefault(); look(); if (matchMedia('(pointer:coarse)').matches) e.target.blur(); } });

@@ -4,7 +4,7 @@
 import { spawn, spawnSync } from 'node:child_process'; import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'; import { availableParallelism, homedir, tmpdir } from 'node:os'; import { delimiter, dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = join(HERE, '..'), HOME = homedir(), WIN = process.platform === 'win32', go = process.argv.includes('--pusni'), only = process.argv.find(a => a.startsWith('--samo='))?.slice(7).split(',');
 // Леките вървят по няколко едновременно. Тежките пускат истински Claude, Codex и Chrome, затова са накрая.
-const LIGHT = ['guard', 'agent', 'core', 'limits', 'when', 'znanie', 'watch', 'chats', 'flows', 'health', 'server', 'telegram', 'nazad', 'update'], SCREEN = ['ui', 'ui-oshte'], HEAVY = ['e2e', ...SCREEN], ALL = [...LIGHT, ...HEAVY], want = t => !only || only.includes(t);
+const LIGHT = ['guard', 'agent', 'core', 'proekti', 'limits', 'when', 'znanie', 'watch', 'chats', 'flows', 'health', 'server', 'telegram', 'nazad', 'update'], SCREEN = ['ui', 'ui-oshte'], HEAVY = ['e2e', ...SCREEN], ALL = [...LIGHT, ...HEAVY], want = t => !only || only.includes(t);
 const stop = t => { console.error(t); process.exit(1); }, git = (...a) => { const r = spawnSync('git', a, { cwd: ROOT, encoding: 'utf8' }); if (r.status) throw new Error(`git ${a[0]}: ${(r.stderr || '').trim()}`); return r.stdout.trim(); }, is = (...a) => { try { git(...a); return true; } catch { return false; } };
 const secs = ms => ms < 6e4 ? `${Math.round(ms / 1e3)} сек` : `${Math.floor(ms / 6e4)} мин ${Math.round(ms % 6e4 / 1e3)} сек`, many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
 

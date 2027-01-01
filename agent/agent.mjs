@@ -3,6 +3,7 @@
 //   node agent.mjs mcp <файл>   инструментите, които Claude и Codex ползват в задачата
 //   node agent.mjs hook <файл>  пазачът: преценява всяко действие преди да се изпълни
 //   node agent.mjs vhod         намира Claude и ChatGPT на компютъра и отваря входа, ако трябва
+//   node agent.mjs proekti      намира проектите на Claude на този компютър и правилата им, по един на ред
 //   node agent.mjs proba        проверка на нова версия преди смяната: всичко тръгва, но нищо не се прави
 import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync, rmSync, copyFileSync, renameSync, realpathSync, createReadStream, createWriteStream, statSync, lstatSync, statfsSync, readdirSync, appendFileSync, chmodSync, truncateSync, constants, openSync, readSync, closeSync } from 'node:fs';
@@ -697,6 +698,96 @@ export function readFeed(src, watch, dir, state, file = FEEDS[src]?.file()) {
   finally { try { db?.close(); } catch { /* вече е затворена */ } clean(); }
 }
 
+/* =====================  проектите на Claude на този компютър  ===================== */
+// Чете се само това, което самият Claude зарежда: папките, в които е работено, правилата им, паметта, уменията и заглавията на разговорите. Нищо не се променя.
+// Върви в отделна програма: на Mac папка като Документи може да чака разрешение, а таблото не бива да чака с нея.
+const ls = d => { try { return readdirSync(d, { withFileTypes: true }); } catch { return []; } }, RULE_MAX = 60e3, PROJECT_MAX = 240e3;
+// Правилата понякога носят ключове и пароли. Те не напускат компютъра.
+const HUSH = [/-----BEGIN [A-Z ]*PRIVATE KEY-----[^]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, /\b(AKIA[0-9A-Z]{12,}|AIza[\w-]{30,}|EAA[A-Za-z0-9]{40,}|ya29\.[\w-]{20,}|eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]*|\d{8,10}:AA[\w-]{30,}|(npm|hf|re|glpat|sbp|shp\w\w|gh[opsur]|github_pat)[_-][A-Za-z0-9_-]{20,})\b/g, /\b(sk|pk|rk|whsec|xox[a-z])[-_][A-Za-z0-9_-]{16,}/g];
+const PASS = /((?:парол\p{L}*|password|passwd|pwd|token|токен\p{L}*|secret|api[ _-]?key|ключ\p{L}*|\bpin\b|пин(?: код)?)["'`*]{0,3}\s*(?:[:=]|\s(?:е|is)\s)\s*["'`*]{0,3})([^\s"'`*,;]{4,})/giu, SECRET = '[скрито]';
+// След „парола:“ се крие само дума, която прилича на парола: с цифра или знак. „Парола: питай Семир“ остава.
+export const hushText = t => { for (const re of HUSH) t = t.replace(re, m => /\d/.test(m) && /[A-Z]|\d[a-z]+\d/.test(m) ? SECRET : m); return t.replace(PASS, (m, a, v) => v !== SECRET && /[\d!@#$%^&+]/.test(v) && !/^(https?:|\$\{?\w|process\.env)/i.test(v) ? a + SECRET : m).replace(/(\w+:\/\/[^\s/:@]+:)[^\s/@]+(?=@)/g, '$1' + SECRET); };
+const ends = (f, n, tail) => { let h; try { h = openSync(f, 'r'); const size = statSync(f).size, b = Buffer.alloc(Math.min(n, size)); readSync(h, b, 0, b.length, tail ? size - b.length : 0); return b.toString('utf8'); } catch { return ''; } finally { if (h !== undefined) closeSync(h); } };
+const jsonl = function* (t) { for (const l of t.split('\n')) if (l[0] === '{') try { yield JSON.parse(l); } catch { /* отрязан ред */ } };
+const flat = p => p.replace(/[^A-Za-z0-9]/g, '-');   // така Claude кръщава папката с разговорите на проекта
+
+export function claudeHomes() {
+  const h = homedir(), up = process.env.APPDATA || join(h, 'AppData', 'Roaming'), lo = process.env.LOCALAPPDATA || join(h, 'AppData', 'Local'), own = process.env.CLAUDE_CONFIG_DIR;
+  return { home: h, dir: own || join(h, '.claude'), conf: own ? join(own, '.claude.json') : join(h, '.claude.json'),
+    apps: WIN ? [join(up, 'Claude'), ...ls(join(lo, 'Packages')).filter(x => /^Claude_/i.test(x.name)).map(x => join(lo, 'Packages', x.name, 'LocalCache', 'Roaming', 'Claude'))] : platform() === 'darwin' ? [join(h, 'Library', 'Application Support', 'Claude')] : [join(process.env.XDG_CONFIG_HOME || join(h, '.config'), 'Claude')] };
+}
+// Работно копие (worktree) е същият проект, само в друга папка.
+function mainOf(p) {
+  const m = /^(.+?)[\\/]\.claude[\\/]worktrees[\\/]/.exec(p + sep); if (m) return m[1];
+  try { const g = /^gitdir:\s*(.+?)[\\/]\.git[\\/]worktrees[\\/]/m.exec(statSync(join(p, '.git')).isFile() ? readFileSync(join(p, '.git'), 'utf8') : '')?.[1]; if (g && isDir(g)) return resolve(g); } catch { /* обикновена папка */ } return p;
+}
+export function* scanProjects({ at = claudeHomes(), work = '', own = HOME } = {}) {
+  const same = p => norm(resolve(p)), list = new Map(), logs = join(at.dir, 'projects'), app = new Map(), wd = work && same(work);
+  // Папките на самия Jarvis не са проекти на Семир, а домашната и по-горните са прекалено широки.
+  const skip = p => { const n = same(p), r = wd && relative(wd, n); return n === same(at.home) || same(at.home).startsWith(n.endsWith(sep) ? n : n + sep) || n === wd || (r && !r.startsWith('..') && !isAbsolute(r) && /^\d{4}-\d\d-\d\d /.test(r)) || [own, at.dir, tmpdir(), ...at.apps, ...(WIN ? [] : ['/tmp', '/private/tmp', '/private/var/folders'])].some(d => !same(at.home).startsWith(same(d) + sep) && ( n === same(d) || n.startsWith(same(d) + sep))); };
+  const add = raw => {
+    if (typeof raw !== 'string' || !isAbsolute(raw)) return null; const p = mainOf(resolve(raw)); if (skip(p)) return null;
+    const k = same(p); if (!list.has(k)) list.set(k, { path: p, from: new Set(), talks: new Map(), at: 0 }); const x = list.get(k); x.from.add(resolve(raw)); return x;
+  };
+  let conf = {}; try { conf = read(at.conf); } catch { /* още няма */ } for (const p of Object.keys(conf.projects || {})) add(p);
+  // Приложението Claude пази заглавията на разговорите си отделно.
+  for (const a of at.apps) for (const u of ls(join(a, 'claude-code-sessions'))) for (const o of ls(join(a, 'claude-code-sessions', u.name))) for (const f of ls(join(a, 'claude-code-sessions', u.name, o.name))) {
+    if (!/^local_.*\.json$/.test(f.name)) continue; const s = readOr(join(a, 'claude-code-sessions', u.name, o.name, f.name)), x = add(s.originCwd || s.cwd); if (!x) continue;
+    const id = String(s.cliSessionId || s.sessionId || f.name), t = Number(s.lastActivityAt) || Number(s.createdAt) || 0; if (s.cwd) add(s.cwd); x.talks.set(id, { t: String(s.title || ''), at: t }); app.set(id, x);
+  }
+  const files = d => ls(join(logs, d)).filter(f => f.isFile() && /^[\w-]+\.jsonl$/.test(f.name)).map(f => { try { const s = statSync(join(logs, d, f.name)); return { f: join(logs, d, f.name), id: f.name.slice(0, -6), at: s.mtimeMs, size: s.size }; } catch { return null; } }).filter(f => f?.size);
+  const known = new Map([...list.values()].flatMap(x => [...x.from].map(p => [flat(p), x])));
+  for (const d of ls(logs).filter(d => d.isDirectory())) {
+    const l = files(d.name).sort((a, b) => b.at - a.at); let x = known.get(d.name);
+    if (!x && l.length) { let cwd = ''; for (const e of jsonl(ends(l[0].f, 128e3))) if (e.cwd) { cwd = e.cwd; break; } x = cwd ? add(cwd) : null; }
+    if (!x) continue; (x.logs ||= []).push(join(logs, d.name)); for (const f of l) { const o = app.get(f.id); if (o && o !== x) continue; const t = x.talks.get(f.id); x.talks.set(f.id, { t: t?.t || '', at: Math.max(t?.at || 0, t?.at ? 0 : f.at), f: f.f }); }
+  }
+  // Заглавие без приложението: каквото е дал Семир или началото на първото му съобщение.
+  const titleOf = f => {
+    let t = ''; for (const e of jsonl(ends(f, 64e3, true))) if (e.type === 'custom-title') t = e.customTitle; else if (e.type === 'summary') t ||= e.summary; if (t) return t;
+    for (const e of jsonl(ends(f, 128e3))) if (e.type === 'user' && !e.isMeta && !e.isSidechain) { const c = e.message?.content, s = typeof c === 'string' ? c : (c || []).find(y => y.type === 'text')?.text || ''; if (s && !/^\s*(<|\[Request|Caveat:)/.test(s)) return s; } return '';
+  };
+  const names = (d, dirs) => ls(d).filter(x => dirs ? isFile(join(d, x.name, 'SKILL.md')) : /\.md$/i.test(x.name) && !/^readme\.md$/i.test(x.name)).map(x => cut(dirs ? x.name : x.name.slice(0, -3), 60)).slice(0, 80);
+  const gather = room => {
+    const out = [], seen = new Set(), texts = new Set(); let err = '';
+    const take = (f, name, deep = 2, imp = 0) => {
+      const k = same(f); if (seen.has(k) || out.length >= 60) return; seen.add(k); let t; try { if (!isFile(f)) { statSync(f); return; } t = readFileSync(f, 'utf8'); } catch (e) { if (/EPERM|EACCES/.test(e.code)) err = 'closed'; return; }
+      t = t.replace(/^\ufeff/, '').trim(); if (!t) return; if (texts.has(t)) return; texts.add(t); const full = hushText(t), max = Math.min(RULE_MAX, Math.max(0, room)), text = full.slice(0, max); room -= text.length; out.push({ n: name.replaceAll('\\', '/'), t: text, ...(imp ? { imp: 1 } : {}), ...(text.length < full.length ? { more: 1 } : {}) });
+      // Ред „@папка/файл.md“ в правилата вкарва и този файл.
+      if (deep) for (const m of t.replace(/```[^]*?```|`[^`\n]*`/g, '').matchAll(/(?:^|\s)@((?:~[\\/]|\.{0,2}[\\/])?[^\s@]+\.(?:md|txt))\b/gi)) { const g = m[1].startsWith('~') ? home(m[1]) : resolve(dirname(f), m[1]); if (isFile(g) && !KEYS.test(basename(g))) take(g, m[1], deep - 1, 1); }
+    };
+    const tree = (d, name, left = 3) => { for (const x of ls(d).sort((a, b) => a.name.localeCompare(b.name))) { const f = join(d, x.name); if (/\.md$/i.test(x.name) && isFile(f)) take(f, name + '/' + x.name, 0); else if (left && isDir(f)) tree(f, name + '/' + x.name, left - 1); } };
+    return { out, take, tree, err: () => err };
+  };
+  const about = (d, conn) => ({ skills: names(join(d, 'skills'), true), agents: names(join(d, 'agents')), commands: names(join(d, 'commands')), conn: [...new Set(conn)].map(x => cut(x, 60)).slice(0, 60) });
+  const pack = o => ({ ...o, sha: shaOf(JSON.stringify(o)) }), ten = t => Math.floor((t || 0) / 6e5) * 6e5;   // времето е на десет минути, за да не се праща пак при всяка дума
+
+  const g = gather(PROJECT_MAX); g.take(join(at.dir, 'CLAUDE.md'), '~/.claude/CLAUDE.md'); g.tree(join(at.dir, 'rules'), '~/.claude/rules'); g.take(join(at.home, 'CLAUDE.md'), '~/CLAUDE.md');
+  yield pack({ key: '*', name: 'Общи правила', kind: 'own', rules: g.out, ...about(at.dir, Object.keys(conf.mcpServers || {})) });
+
+  // Проектите от Cowork (приложението Claude): име, указания и папки.
+  for (const a of at.apps) for (const u of ls(join(a, 'local-agent-mode-sessions'))) for (const o of ls(join(a, 'local-agent-mode-sessions', u.name))) {
+    const r = readOr(join(a, 'local-agent-mode-sessions', u.name, o.name, 'spaces.json')); for (const s of [].concat(r.spaces || []).filter(s => s?.id && s.name).slice(0, 200)) {
+      const t = hushText(String(s.instructions || '')).slice(0, RULE_MAX), dirs = [].concat(s.folders || []).map(f => typeof f === 'string' ? f : f?.path).filter(f => typeof f === 'string' && isAbsolute(f) && isDir(f) && !skip(f)).slice(0, 10);
+      yield pack({ key: 'cowork:' + cut(s.id, 80), name: cut(s.name, 120), kind: 'cowork', dirs, at: Number(s.updatedAt) || Date.parse(s.updatedAt) || 0, rules: t.trim() ? [{ n: 'Указания', t }] : [] });
+    }
+  }
+  // Папките, за които Mac пита, са накрая: чакат ли разрешение, другите вече са пратени.
+  const asks = p => platform() === 'darwin' && ['Desktop', 'Documents', 'Downloads', 'Library'].some(d => same(p).startsWith(same(join(at.home, d)))) || /^\/Volumes\//.test(p) ? 1 : 0;
+  for (const x of [...list.values()].sort((a, b) => asks(a.path) - asks(b.path) || a.path.localeCompare(b.path))) {
+    const p = x.path; let err = ''; try { if (!statSync(p).isDirectory()) continue; readdirSync(p); } catch (e) { if (!/EPERM|EACCES/.test(e.code)) continue; err = 'closed'; }
+    const l = [...x.talks.values()].sort((a, b) => b.at - a.at), r = gather(PROJECT_MAX), m = gather(PROJECT_MAX);
+    if (!err) {
+      for (const f of ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md']) r.take(join(p, f), f); r.tree(join(p, '.claude', 'rules'), '.claude/rules');
+      // CLAUDE.md от горните папки също важи за проекта.
+      for (let d = dirname(p); same(d) !== same(at.home) && inside(d, at.home) && dirname(d) !== d; d = dirname(d)) r.take(join(d, 'CLAUDE.md'), relative(p, join(d, 'CLAUDE.md')));
+    }
+    for (const d of x.logs || []) { m.take(join(d, 'memory', 'MEMORY.md'), 'MEMORY.md', 0); m.tree(join(d, 'memory'), 'memory', 1); }
+    const here = conf.projects?.[p] || conf.projects?.[p.replaceAll('\\', '/')] || {}, c = err ? {} : about(join(p, '.claude'), [...Object.keys(here.mcpServers || {}), ...Object.keys(readOr(join(p, '.mcp.json')).mcpServers || {})]);
+    yield pack({ key: p, name: basename(p) || p, kind: 'code', dirs: [p], at: ten(l[0]?.at), n: l.length, talks: l.slice(0, 8).map(t => ({ t: cut(hushText(t.t || (t.f ? titleOf(t.f) : '')), 90), at: ten(t.at) })).filter(t => t.t), rules: r.out, memory: m.out, ...c, ...(err || r.err() ? { err: 'closed' } : {}) });
+  }
+}
+
 /* =====================  постоянната програма  ===================== */
 const widen = (path = '') => {
   const extra = WIN ? [join(homedir(), '.local', 'bin'), join(process.env.APPDATA || '', 'npm')] : [join(homedir(), '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'];
@@ -1074,6 +1165,18 @@ function daemon(dry = false) {
       }
     } finally { looking = false; }
   }, Number(process.env.JARVIS_CHAT_MS || 20e3)).unref();
+  // Проектите на Claude: таблото казва кои му липсват или са се променили и само те се пращат. Старо табло не ги познава (404) и се пита рядко.
+  const PROJ_MS = Number(process.env.JARVIS_PROJECTS_MS || 10 * 60e3); let projNext = Date.now() + Math.min(15e3, PROJ_MS), projBusy = false, projErr = '';
+  setInterval(async () => {
+    if (projBusy || Date.now() < projNext || closing) return; projBusy = true; let wait = PROJ_MS;
+    try {
+      const all = new Map(), r = await run([process.execPath, ME, 'proekti'], [], { ms: 180e3, line: l => { try { const o = JSON.parse(l); if (o?.key) all.set(o.key, o); } catch { /* отрязан ред */ } } });
+      if (closing) return; if (r.code !== 0 && !all.size) throw new Error(cut(r.err, 200));
+      const o = await call(cfg.url, cfg.token, '/agent/projects', { keys: Object.fromEntries([...all.values()].map(x => [x.key, x.sha])), full: r.code === 0 }); let part = [], size = 0;
+      const push = async () => { if (part.length) await call(cfg.url, cfg.token, '/agent/projects', { items: part }); part = []; size = 0; };
+      for (const k of o.need || []) { const x = all.get(k); if (!x) continue; const n = Buffer.byteLength(JSON.stringify(x)); if (size + n > 1.5e6) await push(); part.push(x); size += n; } await push(); projErr = '';
+    } catch (e) { if (e.status === 404) wait = Math.max(PROJ_MS, 36e5); if (e.message !== projErr) log('Проекти: ' + (projErr = e.message)); } finally { projBusy = false; projNext = Date.now() + wait; }
+  }, Math.min(5000, PROJ_MS)).unref();
   if (platform() === 'darwin') spawn('/usr/bin/caffeinate', ['-s', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', () => {});   // докато Mac-ът е на ток, не заспива
   process.on('unhandledRejection', e => log('Грешка: ' + (e?.stack || e)));
 
@@ -1117,4 +1220,4 @@ function daemon(dry = false) {
   })();
 }
 const [, main, cmd, arg] = process.argv;
-if (main && realpathSync(main) === realpathSync(ME)) { if (cmd === 'mcp') mcp(arg); else if (cmd === 'hook') await hook(arg); else if (cmd === 'proba') await proba(); else if (cmd === 'vhod') enter(); else { await trial(); daemon(); } }
+if (main && realpathSync(main) === realpathSync(ME)) { if (cmd === 'mcp') mcp(arg); else if (cmd === 'hook') await hook(arg); else if (cmd === 'proba') await proba(); else if (cmd === 'vhod') enter(); else if (cmd === 'proekti') { for (const x of scanProjects({ work: home(readOr(join(HOME, 'config.json')).work || join(homedir(), 'Jarvis')) })) process.stdout.write(JSON.stringify(x) + '\n'); } else { await trial(); daemon(); } }
